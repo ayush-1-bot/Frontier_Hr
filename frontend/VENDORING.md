@@ -2,8 +2,8 @@
 
 The source here is the **Frappe HR** mobile frontend from
 [frappe/hrms](https://github.com/frappe/hrms), copied in with `git subtree` and
-rebranded as MyHRMS. It is not written by Frontier Softech, apart from the
-short leave screens and the handful of lines listed below.
+served as MyHRMS. It is not written by Frontier Softech, apart from the short
+leave screens and the handful of lines listed below.
 
 It exists because the app at `/hrms` is a compiled Vue bundle with no extension
 point: its Quick Links, its routes and its My Requests list are literal arrays
@@ -24,7 +24,7 @@ cd apps/hrms
 git subtree split --prefix=frontend -b hrms-frontend <new tag>
 
 cd ../frontier_hr
-git subtree pull --prefix=frontend ../hrms hrms-frontend
+git subtree pull --prefix=frontend ../hrms hrms-frontend --squash
 bench build --app frontier_hr
 ```
 
@@ -33,33 +33,54 @@ Everything else merges on its own. Do this on **every** hrms update: the app
 calls `hrms.api.*`, so a copy left behind drifts away from the hrms it talks to
 and fails quietly.
 
+## How a feature is added
+
+Nothing new goes into an upstream file. Each one that MyHRMS extends spreads an
+array or object from `src/myhrms/`, and the feature is added there:
+
+| upstream file | socket | module |
+| ---- | ---- | ---- |
+| `src/views/Home.vue` | `...extraQuickLinks(__)` | `src/myhrms/app.js` |
+| `src/router/index.js` | `...extraRoutes` | `src/myhrms/app.js` |
+| `src/components/RequestPanel.vue` | `...extraMyRequestItems()` | `src/myhrms/requests.js` |
+| `src/components/RequestList.vue` | `...extraRequestFields` | `src/myhrms/requests.js` |
+
+Each spread sits at the **top** of its array or object, and each import at the
+top of its block. Upstream appends; we prepend; a release therefore lands with
+upstream context on both sides of its own insertion and merges on its own. A
+spread at the bottom shares an anchor with upstream's and does conflict, which
+is how this started.
+
+A second feature therefore changes **no** upstream file. Screens of our own go
+under `src/views/` and `src/components/` with their own names, which cannot
+collide.
+
+The build is the same idea: `vite.config.myhrms.js` imports the vendored
+`vite.config.js` and lays our output path, base URL, PWA identity and page
+title over it, so `vite.config.js`, `package.json` and `index.html` stay
+byte-identical to upstream. `yarn build` at the app root runs it, which is also
+what `bench build --app frontier_hr` calls.
+
 ## What we changed, and why
 
-Rebranding, five files:
+| file | lines | change |
+| ---- | ---- | ---- |
+| `src/main.js` | 3 | service worker URL, dev boot endpoint, push notification key |
+| `src/router/index.js` | 2 | history base `/myhrms`, `...extraRoutes` |
+| `src/components/RequestPanel.vue` | 4 | our rows mixed into `myRequests`, each carrying its own list item so `updateRequestDetails` needs no change |
+| `src/components/RequestList.vue` | 2 | `...extraRequestFields` in `fieldsMap` |
+| `src/views/Home.vue` | 2 | `...extraQuickLinks(__)` |
+| `src/views/Login.vue`, `src/components/BaseLayout.vue`, `src/components/InstallPrompt.vue` | 4 | the name shown to the user |
 
-| file | change |
-| ---- | ------ |
-| `vite.config.js` | manifest name, `start_url`/`scope`/`id` of `/myhrms`, `outDir` |
-| `package.json` | `--base` and the html copy point at frontier_hr |
-| `index.html` | title |
-| `src/router/index.js` | history base `/myhrms` |
-| `src/main.js` | service worker URL, dev boot endpoint, push notification key |
-| `src/views/Login.vue`, `src/components/BaseLayout.vue`, `src/components/InstallPrompt.vue` | the name shown to the user |
+Everything else is new and ours: `src/myhrms/`, `vite.config.myhrms.js`,
+`src/views/leave/ShortLeaveRequestForm.vue`,
+`src/components/ShortLeaveRequestItem.vue`, `src/data/shortLeave.js`.
 
-Short leave, three new files and four edits:
-
-| file | change |
-| ---- | ------ |
-| `src/views/leave/ShortLeaveRequestForm.vue` | new |
-| `src/components/ShortLeaveRequestItem.vue` | new |
-| `src/data/shortLeave.js` | new |
-| `src/views/Home.vue` | one more entry in `quickLinks` |
-| `src/router/leaves.js` | two routes |
-| `src/components/RequestPanel.vue`, `RequestList.vue`, `src/data/config/requestSummaryFields.js` | short leave in My Requests |
-| `src/components/FormField.vue` | a `Time` branch |
-
-`FormField.vue` is not ours by choice: hrms left `<!-- Time -->` with nothing
-under it, so a Time field draws its label and no input. It has to be a native
-`<input type="time">`, because frappe-ui's `Input` checks its `type` prop
-against a whitelist with no "time" in it, renders nothing and only warns on the
-console. Drop that change if a later hrms implements the fieldtype.
+`ShortLeaveRequestForm.vue` draws its two Time fields itself instead of letting
+`FormView` do it. hrms left `<!-- Time -->` with nothing under it, so a Time
+field draws its label and no input, and frappe-ui's `Input` checks its `type`
+prop against a whitelist with no "time" in it, renders nothing and only warns
+on the console. Patching `FormField.vue` would work; drawing two native
+`<input type="time">` in our own view keeps a vendored file pristine. The cost
+is that the two times sit above the rest of the form rather than in field
+order.

@@ -46,6 +46,8 @@
 
 <script setup>
 import { ref, inject } from "vue"
+
+import { extraRequestFields } from "@/myhrms/requests"
 import { IonModal } from "@ionic/vue"
 import RequestActionSheet from "@/components/RequestActionSheet.vue"
 
@@ -55,7 +57,6 @@ import {
 	ATTENDANCE_REQUEST_FIELDS,
 	SHIFT_REQUEST_FIELDS,
 	SHIFT_FIELDS,
-	SHORT_LEAVE_FIELDS,
 } from "@/data/config/requestSummaryFields"
 
 const __ = inject("$translate")
@@ -85,12 +86,12 @@ const props = defineProps({
 })
 
 const fieldsMap = {
+	...extraRequestFields,
 	"Leave Application": LEAVE_FIELDS,
 	"Expense Claim": EXPENSE_CLAIM_FIELDS,
 	"Attendance Request": ATTENDANCE_REQUEST_FIELDS,
 	"Shift Request": SHIFT_REQUEST_FIELDS,
 	"Shift Assignment": SHIFT_FIELDS,
-	"Short Leave Request": SHORT_LEAVE_FIELDS,
 }
 
 const isRequestModalOpen = ref(false)

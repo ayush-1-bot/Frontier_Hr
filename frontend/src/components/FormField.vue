@@ -134,20 +134,6 @@
 		/>
 
 		<!-- Time -->
-		<!-- A native input, NOT frappe-ui's Input: that one validates `type`
-		     against a whitelist with no "time" in it, so it renders nothing
-		     at all and the field shows as a label over empty space. -->
-		<input
-			v-else-if="props.fieldtype === 'Time'"
-			type="time"
-			class="form-input block w-full"
-			:value="modelValue"
-			:disabled="isReadOnly"
-			v-bind="$attrs"
-			@input="(e) => emit('update:modelValue', e.target.value)"
-			@change="(e) => emit('change', e.target.value)"
-		/>
-
 		<!-- Datetime -->
 		<DateTimePicker
 			v-else-if="props.fieldtype === 'Datetime'"

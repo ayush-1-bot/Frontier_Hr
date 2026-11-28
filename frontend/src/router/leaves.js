@@ -16,17 +16,6 @@ const routes = [
 		component: () => import("@/views/leave/CompensatoryLeaveRequestForm.vue"),
 	},
 	{
-		name: "ShortLeaveRequestFormView",
-		path: "/short-leave-requests/new",
-		component: () => import("@/views/leave/ShortLeaveRequestForm.vue"),
-	},
-	{
-		name: "ShortLeaveRequestDetailView",
-		path: "/short-leave-requests/:id",
-		props: true,
-		component: () => import("@/views/leave/ShortLeaveRequestForm.vue"),
-	},
-	{
 		name: "LeaveApplicationListView",
 		path: "/leave-applications",
 		component: () => import("@/views/leave/List.vue"),

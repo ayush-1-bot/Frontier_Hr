@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory } from "@ionic/vue-router"
 
+import { extraRoutes } from "@/myhrms/app"
+
 import TabbedView from "@/views/TabbedView.vue"
 import attendanceRoutes from "./attendance"
 import leaveRoutes from "./leaves"
@@ -82,6 +84,7 @@ const routes = [
 		name: "InvalidEmployee",
 		component: () => import("@/views/InvalidEmployee.vue"),
 	},
+	...extraRoutes,
 	...attendanceRoutes,
 	...leaveRoutes,
 	...claimRoutes,

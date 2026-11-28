@@ -3,10 +3,10 @@ import { employeeResource } from "@/data/employee"
 
 export const myShortLeaveRequests = createResource({
 	url: "frontier_hr.short_leave.api.get_requests",
-	params: {
-		employee: employeeResource.data.name,
-		limit: 10,
-	},
+	// Lazy: this module is imported from the request feed, and `makeParams`
+	// is read at fetch time rather than at import, when the employee may not
+	// have loaded yet.
+	makeParams: () => ({ employee: employeeResource.data?.name, limit: 10 }),
 	auto: true,
 	cache: "hrms:my_short_leave_requests",
 	transform(data) {

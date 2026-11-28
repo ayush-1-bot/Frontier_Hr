@@ -13,6 +13,8 @@
 <script setup>
 import { inject, markRaw } from "vue"
 
+import { extraQuickLinks } from "@/myhrms/app"
+
 import CheckInPanel from "@/components/CheckInPanel.vue"
 import QuickLinks from "@/components/QuickLinks.vue"
 import BaseLayout from "@/components/BaseLayout.vue"
@@ -27,6 +29,7 @@ import SalaryIcon from "@/components/icons/SalaryIcon.vue"
 const __ = inject("$translate")
 
 const quickLinks = [
+	...extraQuickLinks(__),
 	{
 		icon: markRaw(AttendanceIcon),
 		title: __("Request Attendance"),
@@ -46,11 +49,6 @@ const quickLinks = [
 		icon: markRaw(LeaveIcon),
 		title: __("Request Compensatory Leave"),
 		route: "CompensatoryLeaveRequestFormView",
-	},
-	{
-		icon: markRaw(LeaveIcon),
-		title: __("Request Short Leave"),
-		route: "ShortLeaveRequestFormView",
 	},
 	{
 		icon: markRaw(ExpenseIcon),

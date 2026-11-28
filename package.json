@@ -6,8 +6,8 @@
   "scripts": {
     "postinstall": "yarn install-pwa-deps",
     "install-pwa-deps": "cd frontend && yarn install --check-files",
-    "dev-pwa": "cd frontend && yarn dev",
+    "dev-pwa": "cd frontend && ./node_modules/.bin/vite --config vite.config.myhrms.js",
     "build": "yarn build-pwa",
-    "build-pwa": "cd frontend && yarn build"
+    "build-pwa": "cd frontend && ./node_modules/.bin/vite build --config vite.config.myhrms.js && cd .. && cp frontier_hr/public/myhrms/index.html frontier_hr/www/myhrms.html"
   }
 }

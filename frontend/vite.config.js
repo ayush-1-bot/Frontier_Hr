@@ -24,11 +24,11 @@ export default defineConfig({
 			},
 			manifest: {
 				display: "standalone",
-				name: "MyHRMS",
-				short_name: "MyHRMS",
-				start_url: "/myhrms",
-				scope: "/myhrms",
-				id: "/myhrms",
+				name: "Frappe HR",
+				short_name: "Frappe HR",
+				start_url: "/hrms",
+				scope: "/hrms",
+				id: "/hrms",
 				description: "Everyday HR & Payroll operations at your fingertips",
 				theme_color: "#ffffff",
 				icons: [
@@ -66,7 +66,7 @@ export default defineConfig({
 		},
 	},
 	build: {
-		outDir: "../frontier_hr/public/myhrms",
+		outDir: "../hrms/public/frontend",
 		emptyOutDir: true,
 		target: "es2015",
 		commonjsOptions: {
