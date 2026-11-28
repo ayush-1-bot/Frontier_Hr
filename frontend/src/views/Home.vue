@@ -48,6 +48,11 @@ const quickLinks = [
 		route: "CompensatoryLeaveRequestFormView",
 	},
 	{
+		icon: markRaw(LeaveIcon),
+		title: __("Request Short Leave"),
+		route: "ShortLeaveRequestFormView",
+	},
+	{
 		icon: markRaw(ExpenseIcon),
 		title: __("Claim an Expense"),
 		route: "ExpenseClaimFormView",

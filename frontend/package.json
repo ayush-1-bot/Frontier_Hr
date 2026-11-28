@@ -6,10 +6,10 @@
 	"scripts": {
 		"dev": "vite",
 		"serve": "vite preview",
-		"build": "vite build --base=/assets/hrms/frontend/ && yarn copy-html-entry",
+		"build": "vite build --base=/assets/frontier_hr/myhrms/ && yarn copy-html-entry",
 		"ionic:build": "npm run build",
 		"ionic:serve": "vite dev --host",
-		"copy-html-entry": "cp ../hrms/public/frontend/index.html ../hrms/www/hrms.html"
+		"copy-html-entry": "cp ../frontier_hr/public/myhrms/index.html ../frontier_hr/www/myhrms.html"
 	},
 	"dependencies": {
 		"@ionic/vue": "^7.4.3",

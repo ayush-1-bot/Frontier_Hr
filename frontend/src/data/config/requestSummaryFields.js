@@ -259,3 +259,13 @@ export const EMPLOYEE_CHECKIN_FIELDS = [
 		fieldtype: "geolocation",
 	},
 ]
+
+export const SHORT_LEAVE_FIELDS = [
+	{ fieldname: "name", label: "ID", fieldtype: "Data" },
+	{ fieldname: "date", label: "Date", fieldtype: "Date" },
+	{ fieldname: "from_time", label: "From Time", fieldtype: "Data" },
+	{ fieldname: "to_time", label: "To Time", fieldtype: "Data" },
+	{ fieldname: "hours", label: "Hours", fieldtype: "Data" },
+	{ fieldname: "units_consumed", label: "Short Leaves Used", fieldtype: "Data" },
+	{ fieldname: "reason", label: "Reason", fieldtype: "Small Text" },
+]

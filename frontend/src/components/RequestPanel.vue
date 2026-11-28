@@ -22,11 +22,13 @@ import RequestList from "@/components/RequestList.vue"
 import { myAttendanceRequests, myShiftRequests, teamShiftRequests, teamAttendanceRequests } from "@/data/attendance"
 import { myClaims, teamClaims } from "@/data/claims"
 import { myLeaves, teamLeaves } from "@/data/leaves"
+import { myShortLeaveRequests } from "@/data/shortLeave"
 
 import AttendanceRequestItem from "@/components/AttendanceRequestItem.vue"
 import ExpenseClaimItem from "@/components/ExpenseClaimItem.vue"
 import LeaveRequestItem from "@/components/LeaveRequestItem.vue"
 import ShiftRequestItem from "@/components/ShiftRequestItem.vue"
+import ShortLeaveRequestItem from "@/components/ShortLeaveRequestItem.vue"
 
 import { useListUpdate } from "@/composables/realtime"
 
@@ -36,15 +38,17 @@ const socket = inject("$socket")
 const TAB_BUTTONS = ["My Requests", "Team Requests"] // __("My Requests"), __("Team Requests")
 
 const myRequests = computed(() =>
-	updateRequestDetails(myLeaves, myClaims, myShiftRequests, myAttendanceRequests)
+	// Short leave is own-requests only: there is no team feed for it, since
+	// the API answers for the caller alone unless they are HR.
+	updateRequestDetails(myLeaves, myClaims, myShiftRequests, myAttendanceRequests, myShortLeaveRequests)
 )
 
 const teamRequests = computed(() =>
 	updateRequestDetails(teamLeaves, teamClaims, teamShiftRequests, teamAttendanceRequests)
 )
 
-function updateRequestDetails(leaves, claims, shiftRequests, attendanceRequests) {
-	const requests = [leaves, claims, shiftRequests, attendanceRequests].reduce(
+function updateRequestDetails(leaves, claims, shiftRequests, attendanceRequests, shortLeaves) {
+	const requests = [leaves, claims, shiftRequests, attendanceRequests, shortLeaves].reduce(
 		(acc, resource) => acc.concat(resource?.data || []),
 		[]
 	)
@@ -54,6 +58,7 @@ function updateRequestDetails(leaves, claims, shiftRequests, attendanceRequests)
 		"Expense Claim": ExpenseClaimItem,
 		"Shift Request": ShiftRequestItem,
 		"Attendance Request": AttendanceRequestItem,
+		"Short Leave Request": ShortLeaveRequestItem,
 	}
 	requests.forEach((request) => {
 		request.component = markRaw(componentMap[request.doctype])

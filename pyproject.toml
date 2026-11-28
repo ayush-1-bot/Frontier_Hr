@@ -23,6 +23,14 @@ build-backend = "flit_core.buildapi"
 [deploy.dependencies.apt]
 packages = []
 
+# MyHRMS, the mobile app at /myhrms. Its source under ./frontend is the Frappe
+# HR frontend, vendored with git subtree and merged on every hrms release. See
+# frontend/VENDORING.md.
+[[tool.bench.assets]]
+build_dir = "./frontend"
+out_dir = "./frontier_hr/public/myhrms"
+index_html_path = "./frontier_hr/www/myhrms.html"
+
 [tool.ruff]
 line-length = 110
 target-version = "py314"
