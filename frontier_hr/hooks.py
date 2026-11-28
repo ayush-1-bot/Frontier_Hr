@@ -169,6 +169,9 @@ after_migrate = [
 	# A migrate leaves an existing Workspace's is_hidden and roles alone; see
 	# install.py.
 	"frontier_hr.install.sync_app_workspaces",
+	# Warns when MyHRMS was vendored from a different hrms than the one now
+	# installed. Warning only; see install.py and frontend/VENDORING.md.
+	"frontier_hr.install.warn_on_hrms_drift",
 ]
 
 # ---------------------------------------------------------------------------

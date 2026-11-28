@@ -28,6 +28,15 @@ git subtree pull --prefix=frontend ../hrms hrms-frontend --squash
 bench build --app frontier_hr
 ```
 
+Then write the new hrms version into `VENDORED_FROM`.
+`frontier_hr.install.warn_on_hrms_drift` reads it at the end of every migrate
+and prints a warning while it does not match the installed hrms, because this
+app calls 37 `hrms.api.*` endpoints and hrms moves a few of those signatures
+every year -- `get_shifts`, `get_leave_balance_map` and
+`get_expense_claim_summary` all lost their `employee` argument in one release.
+A copy left behind therefore fails in an employee's hand, with no build error
+and no migrate error.
+
 Conflicts can only appear where upstream touched one of the lines below.
 Everything else merges on its own. Do this on **every** hrms update: the app
 calls `hrms.api.*`, so a copy left behind drifts away from the hrms it talks to

@@ -1,0 +1,7 @@
+# The hrms release the frontend in this directory was copied from.
+#
+# Update this line with every `git subtree pull` (see VENDORING.md).
+# frontier_hr.install.warn_on_hrms_drift compares it against the installed
+# hrms at the end of every migrate, because a copy left behind calls
+# hrms.api.* endpoints that have moved and fails silently in the app.
+16.60.1

@@ -1,6 +1,9 @@
 # Copyright (c) 2026, Frontier Softech
 # For license information, please see license.txt
 
+import os
+
+import click
 import frappe
 
 
@@ -134,3 +137,65 @@ def sync_app_workspaces():
 			doc.save()
 
 	frappe.clear_cache()
+
+
+def warn_on_hrms_drift():
+	"""Warn when MyHRMS was vendored from a different hrms than the one installed.
+
+	The app under ../frontend is a copy of the Frappe HR frontend and calls 37
+	`hrms.api.*` endpoints. hrms changes those signatures a few times a year --
+	`get_shifts`, `get_leave_balance_map` and `get_expense_claim_summary` all
+	lost their `employee` argument in one release -- and it changes its own
+	frontend in the same commit. So an hrms update without `git subtree pull`
+	leaves MyHRMS calling endpoints that have moved, and it breaks in an
+	employee's hand rather than here: no build error, no migrate error, a
+	screen that stops loading. This turns that into a line on screen.
+
+	A warning, never a throw: a mismatch is a thing to go and fix, not a reason
+	to fail a migrate that has already run. See ../frontend/VENDORING.md.
+	"""
+	vendored = get_vendored_hrms_version()
+	if not vendored:
+		return
+
+	try:
+		import hrms
+
+		installed = hrms.__version__
+	except (ImportError, AttributeError):
+		return
+
+	if vendored == installed:
+		return
+
+	click.secho(
+		f"\nMyHRMS was built from hrms {vendored}, but hrms {installed} is installed."
+		"\nMerge the new release into apps/frontier_hr/frontend or /myhrms may break:"
+		"\n  see apps/frontier_hr/frontend/VENDORING.md\n",
+		fg="yellow",
+	)
+
+
+def get_vendored_hrms_version():
+	"""The version in frontend/VENDORED_FROM, or None if it cannot be read.
+
+	The first line that is neither blank nor a comment.
+	"""
+	try:
+		with open(get_vendored_from_path()) as f:
+			for line in f:
+				line = line.strip()
+				if line and not line.startswith("#"):
+					return line
+	except OSError:
+		pass
+	return None
+
+
+def get_vendored_from_path():
+	"""Absolute path of frontend/VENDORED_FROM.
+
+	Not frappe.get_app_source_path: get_pymodule_path scrubs every path part it
+	is given, so the filename would arrive lowercased.
+	"""
+	return os.path.join(frappe.get_app_path("frontier_hr"), "..", "frontend", "VENDORED_FROM")
