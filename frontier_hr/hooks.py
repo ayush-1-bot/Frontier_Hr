@@ -10,6 +10,19 @@ app_license = "mit"
 required_apps = ["frappe", "hrms"]
 
 # ---------------------------------------------------------------------------
+# Website Routes
+# ---------------------------------------------------------------------------
+# MyHRMS is a single page app: vue-router owns everything under /myhrms and
+# draws each screen in the browser. Without this rule only /myhrms itself is a
+# real page, so in-app navigation works while a refresh or a pasted link asks
+# the server for a route it has never heard of and gets the website 404. The
+# rule hands every path below /myhrms back to the same page and lets the
+# router read the URL. hrms carries the same rule for /hrms.
+website_route_rules = [
+	{"from_route": "/myhrms/<path:app_path>", "to_route": "myhrms"},
+]
+
+# ---------------------------------------------------------------------------
 # Document Events
 # ---------------------------------------------------------------------------
 doc_events = {

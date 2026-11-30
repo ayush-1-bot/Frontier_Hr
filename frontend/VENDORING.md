@@ -79,17 +79,22 @@ what `bench build --app frontier_hr` calls.
 | `src/components/RequestPanel.vue` | 4 | our rows mixed into `myRequests`, each carrying its own list item so `updateRequestDetails` needs no change |
 | `src/components/RequestList.vue` | 2 | `...extraRequestFields` in `fieldsMap` |
 | `src/views/Home.vue` | 2 | `...extraQuickLinks(__)` |
+| `src/components/FormField.vue` | 13 | a branch for the Time fieldtype |
 | `src/views/Login.vue`, `src/components/BaseLayout.vue`, `src/components/InstallPrompt.vue` | 4 | the name shown to the user |
 
 Everything else is new and ours: `src/myhrms/`, `vite.config.myhrms.js`,
 `src/views/leave/ShortLeaveRequestForm.vue`,
 `src/components/ShortLeaveRequestItem.vue`, `src/data/shortLeave.js`.
 
-`ShortLeaveRequestForm.vue` draws its two Time fields itself instead of letting
-`FormView` do it. hrms left `<!-- Time -->` with nothing under it, so a Time
-field draws its label and no input, and frappe-ui's `Input` checks its `type`
-prop against a whitelist with no "time" in it, renders nothing and only warns
-on the console. Patching `FormField.vue` would work; drawing two native
-`<input type="time">` in our own view keeps a vendored file pristine. The cost
-is that the two times sit above the rest of the form rather than in field
-order.
+`FormField.vue` is the one upstream file we add a field branch to. hrms left
+`<!-- Time -->` with nothing under it, so a Time field drew its label and no
+input: frappe-ui's `Input` checks its `type` prop against a whitelist with no
+"time" in it, renders nothing and only warns on the console. We first drew the
+two inputs in `ShortLeaveRequestForm.vue` to keep the vendored file pristine,
+but a sibling of `FormView` is not inside it, so the inputs ignored its
+`sm:w-96` and stretched across the window, and the "Time Off" section heading
+stood empty above them. The branch at `<!-- Time -->` renders a native
+`<input type="time">` in field order and is less code than the workaround was.
+
+If upstream fills that placeholder in, the merge conflicts on that one hunk:
+take theirs and delete ours.

@@ -1,24 +1,10 @@
 <template>
 	<ion-page>
 		<ion-content :fullscreen="true">
-			<div v-if="balance.data" class="mx-4 mt-4 rounded bg-gray-100 p-3 text-sm text-gray-700">
-				{{ balanceText }}
-			</div>
-
-			<!-- The two Time fields are rendered here, not by FormView: its
-			     FormField has no branch for the Time fieldtype, and teaching it
-			     one would mean editing a vendored file for a single doctype. -->
-			<div v-if="formFields.data" class="mx-4 mt-4 flex gap-3">
-				<label v-for="t in TIMES" :key="t.fieldname" class="flex-1 text-sm text-gray-600">
-					{{ __(t.label) }}
-					<input
-						type="time"
-						class="form-input mt-1 block w-full"
-						:value="trimSeconds(request[t.fieldname])"
-						:disabled="isReadOnly"
-						@input="request[t.fieldname] = $event.target.value"
-					/>
-				</label>
+			<!-- w-full sm:w-96 keeps this the same width as FormView's own card,
+			     which is a sibling here rather than a parent. -->
+			<div v-if="balance.data" class="w-full bg-white px-4 pt-4 sm:w-96">
+				<div class="rounded bg-gray-100 p-3 text-sm text-gray-700">{{ balanceText }}</div>
 			</div>
 
 			<FormView
@@ -47,11 +33,6 @@ const employee = inject("$employee")
 const __ = inject("$translate")
 const request = ref({})
 
-const TIMES = [
-	{ fieldname: "from_time", label: "From Time" },
-	{ fieldname: "to_time", label: "To Time" },
-]
-
 // Most short leaves are asked for on the day itself.
 if (!props.id) request.value.date = dayjs().format("YYYY-MM-DD")
 
@@ -64,12 +45,11 @@ const formFields = createResource({
 // Read-only or derived on the server: shown once saved, never asked for.
 const DERIVED = ["naming_series", "hours", "units_consumed", "policy", "amended_from"]
 const OWNER = ["employee", "employee_name", "department", "company"]
-const OURS = TIMES.map((t) => t.fieldname)
 
 const fields = computed(() =>
 	(formFields.data || [])
 		.filter((field) => {
-			if (DERIVED.includes(field.fieldname) || OURS.includes(field.fieldname)) return false
+			if (DERIVED.includes(field.fieldname)) return false
 			// On a new request these are filled in from the session, so there
 			// is nothing to ask and nothing the employee may change.
 			return !(!props.id && OWNER.includes(field.fieldname))
@@ -80,13 +60,6 @@ const fields = computed(() =>
 			return field
 		})
 )
-
-const isReadOnly = computed(() => Boolean(request.value.docstatus))
-
-// A Time field comes back as "HH:MM:SS"; the input wants "HH:MM".
-function trimSeconds(value) {
-	return value ? String(value).slice(0, 5) : ""
-}
 
 const balance = createResource({
 	url: "frontier_hr.short_leave.api.get_balance",
