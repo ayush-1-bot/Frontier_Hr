@@ -31,7 +31,7 @@ bench build --app frontier_hr
 Then write the new hrms version into `VENDORED_FROM`.
 `frontier_hr.install.warn_on_hrms_drift` reads it at the end of every migrate
 and prints a warning while it does not match the installed hrms, because this
-app calls 37 `hrms.api.*` endpoints and hrms moves a few of those signatures
+app calls 36 `hrms.api.*` endpoints and hrms moves a few of those signatures
 every year -- `get_shifts`, `get_leave_balance_map` and
 `get_expense_claim_summary` all lost their `employee` argument in one release.
 A copy left behind therefore fails in an employee's hand, with no build error

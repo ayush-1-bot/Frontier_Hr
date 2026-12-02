@@ -142,7 +142,7 @@ def sync_app_workspaces():
 def warn_on_hrms_drift():
 	"""Warn when MyHRMS was vendored from a different hrms than the one installed.
 
-	The app under ../frontend is a copy of the Frappe HR frontend and calls 37
+	The app under ../frontend is a copy of the Frappe HR frontend and calls 36
 	`hrms.api.*` endpoints. hrms changes those signatures a few times a year --
 	`get_shifts`, `get_leave_balance_map` and `get_expense_claim_summary` all
 	lost their `employee` argument in one release -- and it changes its own
