@@ -283,3 +283,174 @@ def approved_requests(employee, date):
 		fields=["name", "from_time", "to_time", "hours", "policy"],
 		order_by="from_time",
 	)
+
+
+def _match_policy(candidates, pinned, actual, shift):
+	"""The best policy for one employee. Same rule as `resolve_policy`.
+
+	Split out so the bulk path can match in memory instead of asking the
+	database once per employee.
+	"""
+	matches = []
+	for row in candidates:
+		shifts = pinned.get(row.name)
+		if shifts and shift not in shifts:
+			continue
+		if any(row.get(f) and row.get(f) != actual.get(f) for f in SCOPE_FIELDS):
+			continue
+		specificity = sum(1 for f in SCOPE_FIELDS if row.get(f)) + (1 if shifts else 0)
+		matches.append((cint(row.priority), specificity, row.name, row))
+	if not matches:
+		return None
+	matches.sort(key=lambda m: (m[0], m[1], m[2]), reverse=True)
+	return matches[0][3]
+
+
+def _shifts_on(employees, date):
+	"""{employee: shift} for one date, in one query.
+
+	Mirrors `_resolve_shift_name`'s fallbacks: a submitted active Shift
+	Assignment covering the date, else Employee.default_shift. Only called when
+	some candidate policy actually pins shifts, since otherwise the answer
+	cannot change which policy matches.
+	"""
+	rows = frappe.get_all(
+		"Shift Assignment",
+		filters={
+			"employee": ["in", list(employees)],
+			"docstatus": 1,
+			"status": "Active",
+			"start_date": ["<=", date],
+		},
+		or_filters=[["end_date", ">=", date], ["end_date", "is", "not set"]],
+		fields=["employee", "shift_type", "start_date"],
+		order_by="start_date desc",
+	)
+	# Latest assignment wins, so keep the first seen of each employee.
+	found = {}
+	for row in rows:
+		found.setdefault(row.employee, row.shift_type)
+	return found
+
+
+def _used_by_employee(employees, start, end):
+	"""{employee: units} spent by submitted requests in one period, one query."""
+	req = frappe.qb.DocType(REQUEST_DOCTYPE)
+	rows = (
+		frappe.qb.from_(req)
+		.select(req.employee, Sum(req.units_consumed).as_("units"))
+		.where(
+			(req.employee.isin(list(employees)))
+			& (req.docstatus == 1)
+			& (req.date >= start)
+			& (req.date <= end)
+		)
+		.groupby(req.employee)
+	).run(as_dict=True)
+	return {row.employee: flt(row.units) for row in rows}
+
+
+def _auto_used_by_employee(employees, start, end):
+	"""{employee: units} the deduction spent without a request, one query.
+
+	The bulk twin of `auto_consumed`; same filters, grouped instead of summed
+	for one employee.
+	"""
+	att = frappe.qb.DocType("Attendance")
+	row = frappe.qb.DocType("Attendance Deduction Entry")
+	rows = (
+		frappe.qb.from_(row)
+		.join(att)
+		.on(row.parent == att.name)
+		.select(att.employee, Sum(row.units).as_("units"))
+		.where(
+			(row.parenttype == "Attendance")
+			& (row.source == DEDUCTION_SOURCE)
+			& (att.employee.isin(list(employees)))
+			& (att.docstatus < 2)
+			& (IfNull(att.custom_deduction_report_only, 0) == 0)
+			& (att.attendance_date >= start)
+			& (att.attendance_date <= end)
+		)
+		.groupby(att.employee)
+	).run(as_dict=True)
+	return {row.employee: flt(row.units) for row in rows}
+
+
+def bulk_balance(employees, date=None):
+	"""{employee: balance} for many employees, in a fixed number of queries.
+
+	`balance` asks the database four times per employee, which a report over a
+	few hundred people cannot afford. This resolves every policy in memory and
+	then runs two aggregates per distinct quota period -- normally one period,
+	because a site rarely mixes monthly and yearly policies.
+
+	Employees with no policy are left out of the result, exactly as `balance`
+	returns None for them.
+	"""
+	employees = [e for e in dict.fromkeys(employees) if e]
+	if not employees:
+		return {}
+	date = getdate(date) if date else getdate(frappe.utils.today())
+
+	details = frappe.get_all(
+		"Employee",
+		filters={"name": ["in", employees]},
+		fields=["name", "company", "branch", "department", "grade", "default_shift"],
+	)
+	if not details:
+		return {}
+
+	candidates = frappe.get_all(
+		POLICY_DOCTYPE,
+		filters={"enabled": 1, "company": ["in", list({d.company for d in details})]},
+		fields=["name", "priority", "company", "reset_period", "consumption",
+		        "hours_per_short_leave", "short_leaves_per_period"] + list(SCOPE_FIELDS),
+	)
+	if not candidates:
+		return {}
+
+	by_company = {}
+	for row in candidates:
+		by_company.setdefault(row.company, []).append(row)
+
+	pinned = pinned_shifts(POLICY_DOCTYPE, [row.name for row in candidates])
+	shifts = _shifts_on([d.name for d in details], date) if pinned else {}
+
+	# employee -> policy row, and the periods those policies imply
+	chosen, periods = {}, {}
+	for d in details:
+		policy = _match_policy(
+			by_company.get(d.company) or [],
+			pinned,
+			{"branch": d.branch, "department": d.department, "employee_grade": d.grade},
+			shifts.get(d.name) or d.default_shift,
+		)
+		if not policy:
+			continue
+		chosen[d.name] = policy
+		periods.setdefault(period_range(policy, date), []).append(d.name)
+
+	out = {}
+	for (start, end), group in periods.items():
+		requested = _used_by_employee(group, start, end)
+		auto = _auto_used_by_employee(group, start, end)
+		for employee in group:
+			policy = chosen[employee]
+			allowed = flt(policy.short_leaves_per_period)
+			used = flt(requested.get(employee)) + flt(auto.get(employee))
+			remaining = max(allowed - used, 0.0)
+			out[employee] = frappe._dict(
+				policy=policy.name,
+				period_start=start,
+				period_end=end,
+				hours_per_short_leave=flt(policy.hours_per_short_leave),
+				consumption=policy.consumption,
+				allowed=allowed,
+				used=used,
+				requested=flt(requested.get(employee)),
+				auto_used=flt(auto.get(employee)),
+				remaining=remaining,
+				remaining_hours=remaining * flt(policy.hours_per_short_leave),
+			)
+	return out

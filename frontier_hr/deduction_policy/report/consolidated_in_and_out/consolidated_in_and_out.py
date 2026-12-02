@@ -1,0 +1,272 @@
+# Copyright (c) 2026, Frontier Softech
+# For license information, please see license.txt
+
+"""One row per employee: time owed, time given back, and what was settled.
+
+Everything here is read from fields the Attendance save already wrote, not
+re-derived from punches and shift clocks. `custom_late_coming_minutes` and its
+raw twin are the grace-aware pair, `custom_early_ot_minutes` and
+`custom_late_ot_minutes` are the early arrival and late stay, and
+`custom_deduction_minutes` is what the deduction policy actually took. Reading
+them means this report and the payroll always agree, and it needs no join to
+Shift Type and no clock arithmetic.
+
+Lateness is shown gross, deducted and net, side by side, so a figure already
+settled against leave or working hours is never charged twice while still
+being visible.
+"""
+
+import frappe
+from frappe import _
+from frappe.utils import cint, flt, format_duration
+
+from frontier_hr.short_leave.api import bulk_balance
+
+# An Attendance whose whole day rests on a single punch cannot be measured.
+# The device writes that punch into `in_time` whichever end of the day it came
+# from, so an evening-only checkout is read as an arrival hours after the shift
+# began and the day reports a lateness nobody owes. Those rows are dropped,
+# and the count is reported so the data still gets fixed.
+SINGLE_PUNCH = "single punch"
+
+
+def execute(filters=None):
+	filters = frappe._dict(filters or {})
+	if not filters.get("from_date") or not filters.get("to_date"):
+		frappe.throw(_("From Date and To Date are required."))
+	if filters.get("from_date") > filters.get("to_date"):
+		frappe.throw(_("From Date cannot be after To Date."))
+
+	rows = _aggregate(filters)
+	_attach_short_leave(rows, filters)
+	_attach_totals(rows, filters)
+	return _columns(filters), rows, None, None, _summary(rows)
+
+
+def _columns(filters):
+	def duration(label, fieldname, width=130):
+		return {"label": label, "fieldname": fieldname, "fieldtype": "Data", "width": width}
+
+	columns = [
+		{"label": _("Employee"), "fieldname": "employee", "fieldtype": "Link",
+		 "options": "Employee", "width": 130},
+		{"label": _("Employee Name"), "fieldname": "employee_name", "fieldtype": "Data", "width": 180},
+		{"label": _("Department"), "fieldname": "department", "fieldtype": "Link",
+		 "options": "Department", "width": 150},
+		{"label": _("Net Adjustment"), "fieldname": "net_adjustment", "fieldtype": "HTML", "width": 150},
+		duration(_("Late Coming"), "gross_late_display"),
+		duration(_("Already Deducted"), "deducted_display"),
+		duration(_("Late Outstanding"), "net_late_display", 150),
+		duration(_("Early Going"), "early_out_display"),
+		duration(_("Early Entry"), "early_entry_display"),
+		duration(_("Late Exit"), "late_exit_display"),
+	]
+
+	if cint(filters.get("include_short_leave")):
+		columns.append(duration(_("Short Leave Applied"), "short_leave_display", 150))
+
+	columns += [
+		{"label": _("Short Leave Left"), "fieldname": "short_leave_remaining",
+		 "fieldtype": "Float", "precision": 2, "width": 130},
+		duration(_("Short Leave Left (Hours)"), "short_leave_remaining_display", 170),
+		{"label": _("Days"), "fieldname": "days", "fieldtype": "Int", "width": 70},
+		{"label": _("Skipped"), "fieldname": "skipped_days", "fieldtype": "Int", "width": 90},
+		{"label": _("Company"), "fieldname": "company", "fieldtype": "Link",
+		 "options": "Company", "width": 140, "hidden": 1},
+	]
+	return columns
+
+
+def _attendance_rows(filters):
+	"""The day rows in range, with the figures the Attendance save recorded."""
+	att = frappe.qb.DocType("Attendance")
+	emp = frappe.qb.DocType("Employee")
+
+	query = (
+		frappe.qb.from_(att)
+		.left_join(emp)
+		.on(emp.name == att.employee)
+		.select(
+			att.name, att.employee, att.employee_name, att.department, att.company,
+			att.attendance_date, att.status, att.in_time, att.out_time,
+			att.custom_late_coming_minutes, att.custom_late_coming_raw_minutes,
+			att.custom_early_out_minutes, att.custom_early_out_raw_minutes,
+			att.custom_early_ot_minutes, att.custom_late_ot_minutes,
+			att.custom_deduction_minutes, att.custom_deduction_report_only,
+			att.custom_short_leave_hours,
+		)
+		.where(
+			(att.docstatus == 1)
+			& (att.attendance_date >= filters.from_date)
+			& (att.attendance_date <= filters.to_date)
+		)
+	)
+
+	# Absent and Half Day carry no meaningful in/out pair to measure against a
+	# full shift, matching how the deduction policy treats them.
+	query = query.where(att.status.notin(["Absent", "Half Day"]))
+
+	for field, column in (
+		("company", att.company),
+		("employee", att.employee),
+		("department", att.department),
+		("shift", att.shift),
+	):
+		if filters.get(field):
+			query = query.where(column == filters.get(field))
+	if filters.get("branch"):
+		query = query.where(emp.branch == filters.get("branch"))
+
+	return query.run(as_dict=True)
+
+
+def _punch_counts(names):
+	"""{attendance: number of linked Employee Checkins}, one query."""
+	if not names:
+		return {}
+	checkin = frappe.qb.DocType("Employee Checkin")
+	from frappe.query_builder.functions import Count
+
+	rows = (
+		frappe.qb.from_(checkin)
+		.select(checkin.attendance, Count(checkin.name).as_("punches"))
+		.where(checkin.attendance.isin(list(names)))
+		.groupby(checkin.attendance)
+	).run(as_dict=True)
+	return {row.attendance: cint(row.punches) for row in rows}
+
+
+def _is_single_punch(row, punches):
+	"""True when the day rests on one punch and cannot be measured.
+
+	Three signatures, because the link between Checkin and Attendance is not
+	always written: exactly one linked checkin, an arrival with no departure,
+	or an arrival and departure at the same instant.
+	"""
+	if punches.get(row.name) == 1:
+		return True
+	if row.in_time and not row.out_time:
+		return True
+	return bool(row.in_time) and row.in_time == row.out_time
+
+
+def _aggregate(filters):
+	"""Day rows folded into one row per employee."""
+	days = _attendance_rows(filters)
+	if not days:
+		return []
+
+	punches = _punch_counts([row.name for row in days])
+	grace = cint(filters.get("consider_grace_period"))
+	include_short_leave = cint(filters.get("include_short_leave"))
+
+	totals = {}
+	for row in days:
+		bucket = totals.get(row.employee)
+		if bucket is None:
+			bucket = totals[row.employee] = frappe._dict(
+				employee=row.employee, employee_name=row.employee_name,
+				department=row.department, company=row.company,
+				gross_late=0, deducted=0, early_out=0, early_entry=0, late_exit=0,
+				short_leave_minutes=0, days=0, skipped_days=0,
+			)
+
+		if _is_single_punch(row, punches):
+			bucket.skipped_days += 1
+			continue
+
+		bucket.days += 1
+		# Grace off means the figures before the grace period was applied.
+		bucket.gross_late += cint(
+			row.custom_late_coming_minutes if grace else row.custom_late_coming_raw_minutes
+		)
+		bucket.early_out += cint(
+			row.custom_early_out_minutes if grace else row.custom_early_out_raw_minutes
+		)
+		bucket.early_entry += cint(row.custom_early_ot_minutes)
+		bucket.late_exit += cint(row.custom_late_ot_minutes)
+		# Report Only records what it would have taken but takes nothing, so it
+		# must not be shown as settled.
+		if not cint(row.custom_deduction_report_only):
+			bucket.deducted += cint(row.custom_deduction_minutes)
+		if include_short_leave:
+			bucket.short_leave_minutes += flt(row.custom_short_leave_hours) * 60.0
+
+	return sorted(totals.values(), key=lambda r: (r.employee_name or "", r.employee))
+
+
+def _attach_short_leave(rows, filters):
+	"""The quota left at the end of the range, shown and never spent here.
+
+	Deliberately not applied to the lateness figures: an unused quota is not a
+	payment, and forgiving lateness with it would hide both the lateness and
+	the quota in one move. HR decides.
+	"""
+	if not rows:
+		return
+	balances = bulk_balance([row.employee for row in rows], filters.to_date)
+	for row in rows:
+		balance = balances.get(row.employee)
+		row.short_leave_remaining = flt(balance.remaining) if balance else 0.0
+		row.short_leave_remaining_minutes = flt(balance.remaining_hours) * 60.0 if balance else 0.0
+		row.short_leave_period_end = balance.period_end if balance else None
+
+
+def _attach_totals(rows, filters):
+	"""Net figures and the display strings, once per row."""
+	include_short_leave = cint(filters.get("include_short_leave"))
+
+	for row in rows:
+		row.net_late = max(row.gross_late - row.deducted, 0)
+
+		# Time given back, less time owed. Short leave counts only when asked
+		# for, which is what the filter is.
+		net = (
+			row.early_entry + row.late_exit
+			+ (row.short_leave_minutes if include_short_leave else 0)
+			- row.net_late - row.early_out
+		)
+
+		row.gross_late_display = _duration(row.gross_late)
+		row.deducted_display = _duration(row.deducted)
+		row.net_late_display = _duration(row.net_late)
+		row.early_out_display = _duration(row.early_out)
+		row.early_entry_display = _duration(row.early_entry)
+		row.late_exit_display = _duration(row.late_exit)
+		row.short_leave_display = _duration(row.short_leave_minutes)
+		row.short_leave_remaining_display = _duration(row.short_leave_remaining_minutes)
+		row.net_adjustment_minutes = net
+		row.net_adjustment = _signed(net)
+
+
+def _duration(minutes):
+	"""Minutes as the same duration string the rest of the desk uses."""
+	return format_duration(int(round(flt(minutes) * 60)))
+
+
+def _signed(minutes):
+	colour = "green" if minutes > 0 else "red" if minutes < 0 else "inherit"
+	sign = "+" if minutes > 0 else "-" if minutes < 0 else ""
+	return f"<span style='color:{colour}'>{sign}{_duration(abs(minutes))}</span>"
+
+
+def _summary(rows):
+	owed = sum(row.net_late for row in rows)
+	settled = sum(row.deducted for row in rows)
+	skipped = sum(row.skipped_days for row in rows)
+
+	summary = [
+		{"label": _("Employees"), "value": len(rows), "datatype": "Int"},
+		{"label": _("Late Outstanding"), "value": _duration(owed), "datatype": "Data",
+		 "indicator": "Red" if owed else "Green"},
+		{"label": _("Already Deducted"), "value": _duration(settled), "datatype": "Data",
+		 "indicator": "Blue"},
+	]
+	if skipped:
+		# Not a footnote: every skipped day is an Attendance row somebody has
+		# to repair, and it is invisible in the table by design.
+		summary.append({
+			"label": _("Days Skipped ({0})").format(SINGLE_PUNCH),
+			"value": skipped, "datatype": "Int", "indicator": "Orange",
+		})
+	return summary
