@@ -17,7 +17,98 @@ hrms is **GPL-3.0**. This directory is a derivative of it and carries the same
 licence, whatever the rest of frontier_hr is licensed under. Keep the files
 here under GPL-3.0 and do not move hrms code out of this directory.
 
-## Merging a new hrms release
+## The update cycle, start to end
+
+```
+            hrms updated
+            bench update, or a Frappe Cloud deploy
+                     |
+     +---------------+---------------+
+     |               |               |
+  /hrms          frontend/       36 hrms.api.* calls
+  updates        frozen copy,    may have moved:
+  clean          still runs      one screen dies, silently
+     |               |               |
+     +---------------+---------------+
+                     |
+                     v
+            bench migrate warns
+            "built from 16.60.1, but 16.62.0 is installed"
+                     |
+                     v
+            ./frontend/sync-upstream.sh v16.62.0
+                     |
+     +---------------+---------------+
+     |               |               |
+ dirty tree?     conflict?      build failed?
+   STOPS           STOPS           STOPS
+ commit or       resolve,        yarn install
+ stash           add, commit     in frontend/
+     |               |               |
+     +---------------+---------------+
+                     |  nothing in the way
+                     v
+            merge + build + VENDORED_FROM + commit
+                     |
+                     v
+            walk /myhrms on a test site
+            home, leaves, attendance, short leave,
+            expense claim, salary slip
+            (no script can do this part)
+                     |
+                     v
+            payroll smoke test
+            4 overridden controllers, 8 hooked doctypes
+            a wrong number, not a blank screen
+                     |
+                     v
+            push  ->  redeploy on Frappe Cloud
+                      build output is git-ignored,
+                      allow ~3 min extra build time
+```
+
+### 1. An hrms update lands
+
+`bench update`, or a Frappe Cloud deploy that bumps hrms. Only `apps/hrms`
+moves. This directory is a copy and stays where it was.
+
+**Nothing breaks that day.** `/hrms` is upstream and updates cleanly. MyHRMS
+keeps running the code it was built from, against the new backend. Most of it
+goes on working.
+
+The risk is narrow and quiet: MyHRMS calls 36 `hrms.api.*` endpoints, and hrms
+moves a few of those signatures every year. `get_shifts`,
+`get_leave_balance_map` and `get_expense_claim_summary` all lost their
+`employee` argument in one release. When that happens to an endpoint we call,
+that one screen stops loading. No build error, no migrate error, no message --
+it fails in an employee's hand, not here.
+
+### 2. The migrate tells you
+
+`frontier_hr.install.warn_on_hrms_drift` runs at the end of every migrate and
+compares `VENDORED_FROM` against the installed hrms:
+
+```
+MyHRMS was built from hrms 16.60.1, but hrms 16.62.0 is installed.
+Merge the new release into apps/frontier_hr/frontend or /myhrms may break:
+  see apps/frontier_hr/frontend/VENDORING.md
+```
+
+It warns, never throws. A migrate that has already run is not worth failing
+over a frontend that is merely out of date.
+
+### 3. Merge
+
+```bash
+./frontend/sync-upstream.sh v16.62.0
+```
+
+It refuses a dirty tree, reads the version out of the release rather than off
+the tag name, splits the hrms frontend, merges it, builds, writes the version
+into `VENDORED_FROM` and commits. It never pushes.
+
+By hand it is these four, plus the `VENDORED_FROM` edit that is easy to
+forget:
 
 ```bash
 cd apps/hrms
@@ -28,19 +119,51 @@ git subtree pull --prefix=frontend ../hrms hrms-frontend --squash
 bench build --app frontier_hr
 ```
 
-Then write the new hrms version into `VENDORED_FROM`.
-`frontier_hr.install.warn_on_hrms_drift` reads it at the end of every migrate
-and prints a warning while it does not match the installed hrms, because this
-app calls 36 `hrms.api.*` endpoints and hrms moves a few of those signatures
-every year -- `get_shifts`, `get_leave_balance_map` and
-`get_expense_claim_summary` all lost their `employee` argument in one release.
-A copy left behind therefore fails in an employee's hand, with no build error
-and no migrate error.
+### 4. If it stops
 
-Conflicts can only appear where upstream touched one of the lines below.
-Everything else merges on its own. Do this on **every** hrms update: the app
-calls `hrms.api.*`, so a copy left behind drifts away from the hrms it talks to
-and fails quietly.
+The script stops at the two points that need a person, and says which.
+
+**A conflict.** It stops before building, so nothing is half built. Conflicts
+can only appear where upstream touched one of the lines in *What we changed*
+below; everything else merges on its own. Resolve, `git add`, `git commit`,
+build, then write the version into `VENDORED_FROM` by hand.
+
+**A failed build.** The merge is already committed at that point, and the
+script says so, because otherwise a failure here reads as a no-op and the next
+run starts from a tree that is already merged. Usually a dependency the new
+release added: `yarn install` in `frontend/`, build again.
+
+### 5. Walk the screens
+
+The merge proves the files still fit together. It proves nothing about the 36
+endpoints, which can change shape with no conflict at all. Open `/myhrms` on a
+test site and go through:
+
+> home, leaves, attendance, short leave, expense claim, salary slip
+
+A screen that stays empty is an endpoint that moved. Compare our call against
+`hrms/api.py` at the new release and fix the call site under `src/`.
+
+### 6. Check the payroll side as well
+
+This directory is not the only thing coupled to hrms. `hooks.py` overrides
+four hrms controllers -- Employee Checkin, Overtime Slip, Salary Slip, Salary
+Structure Assignment -- and hooks `doc_events` on eight hrms doctypes. Those
+call `super()` into hrms internals.
+
+A release that renames a method there does not blank a screen; it changes a
+number on a salary slip. Nothing warns about it. Run a salary slip and an
+attendance cycle on a copy of real data before the update reaches production.
+
+### 7. Push and deploy
+
+Push as usual. On Frappe Cloud, redeploy so the new commit is picked up.
+
+`frontier_hr/public/myhrms` and `frontier_hr/www/myhrms.html` are **build
+output and git-ignored**: a fresh clone has no `/myhrms` page at all until
+`bench build --app frontier_hr` has run. Frappe Cloud runs that during the
+deploy, through the app-root `package.json`. Budget about three minutes of
+extra build time for the frontend install.
 
 ## How a feature is added
 
