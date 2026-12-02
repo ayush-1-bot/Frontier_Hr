@@ -250,7 +250,7 @@ def send_now(kind: str):
 	frappe.only_for(["HR Manager", "System Manager"])
 
 	frappe.enqueue(
-		"frontier_hr.overtime_extension.attendance_digest.send_digest",
+		"frontier_hr.deduction_policy.attendance_digest.send_digest",
 		queue="long",
 		timeout=1800,
 		kind=kind,
