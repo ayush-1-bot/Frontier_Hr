@@ -117,7 +117,35 @@ def _attendance_rows(filters):
 	if filters.get("branch"):
 		query = query.where(emp.branch == filters.get("branch"))
 
+	# The desk filters the rows it shows by the viewer's User Permissions, but
+	# it cannot reach the totals a script report works out for itself. Applying
+	# them here keeps the figures and the table describing the same people --
+	# otherwise someone restricted to their own record is told that 21
+	# employees owe three days, and shown one row owing nothing.
+	for link_doctype, column in (("Employee", att.employee), ("Company", att.company)):
+		allowed = _permitted_values(link_doctype)
+		if allowed:
+			query = query.where(column.isin(allowed))
+
 	return query.run(as_dict=True)
+
+
+def _permitted_values(link_doctype):
+	"""The values of `link_doctype` this session may see on an Attendance.
+
+	Empty means unrestricted, which is what Administrator and anyone without a
+	User Permission on that doctype get.
+	"""
+	from frappe.permissions import get_user_permissions
+
+	rows = (get_user_permissions(frappe.session.user) or {}).get(link_doctype) or []
+	# A permission may be pinned to particular doctypes; one that is pinned
+	# elsewhere does not narrow this report.
+	return [
+		row.get("doc")
+		for row in rows
+		if row.get("doc") and row.get("applicable_for") in (None, "", "Attendance")
+	]
 
 
 def _punch_counts(names):
@@ -207,8 +235,13 @@ def _attach_short_leave(rows, filters):
 	balances = bulk_balance([row.employee for row in rows], filters.to_date)
 	for row in rows:
 		balance = balances.get(row.employee)
-		row.short_leave_remaining = flt(balance.remaining) if balance else 0.0
-		row.short_leave_remaining_minutes = flt(balance.remaining_hours) * 60.0 if balance else 0.0
+		row.short_leave_remaining = flt(balance.remaining, 2) if balance else 0.0
+		# Rounded to the minute: remaining * hours_per_short_leave is a float,
+		# and the stray seconds it leaves read as false precision on a quota
+		# nobody counts in seconds.
+		row.short_leave_remaining_minutes = (
+			round(flt(balance.remaining_hours) * 60.0) if balance else 0
+		)
 		row.short_leave_period_end = balance.period_end if balance else None
 
 

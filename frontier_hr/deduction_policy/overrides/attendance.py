@@ -89,10 +89,13 @@ def apply_deduction(doc, method=None):
 		minutes = _slab_minutes(policy, "Late Coming", late) if late else 0
 		minutes += _slab_minutes(policy, "Early Out", early) if early else 0
 
-	doc.custom_deduction_minutes = minutes
 	doc.custom_deduction_report_only = cint(policy.report_only)
-	if minutes:
-		_walk_priority(doc, policy, minutes)
+	# What the ranges ask for is not always what the sources can cover: a quota
+	# runs out mid-month and the rest of the lateness has nowhere to come from.
+	# Only what was actually taken is recorded, so this field and the breakup
+	# beside it can never disagree -- whichever of the two payroll reads, the
+	# employee is charged for what was really deducted and nothing more.
+	doc.custom_deduction_minutes = _walk_priority(doc, policy, minutes) if minutes else 0
 
 
 def _posted_leaves(attendance, leave_type):
@@ -485,6 +488,9 @@ def _slab_minutes(policy, scope, minutes):
 def _walk_priority(doc, policy, minutes):
 	"""Fill in the breakup: which source covers how much.
 
+	Return the minutes actually covered, which is less than `minutes` when the
+	sources run dry. The caller records that rather than what was asked for.
+
 	Runs the same under Report Only, but nothing is actually taken —
 	custom_base_hours is left alone and post_leave_ledger writes nothing.
 	"""
@@ -508,6 +514,10 @@ def _walk_priority(doc, policy, minutes):
 	doc.custom_deducted_leave_days = flt(
 		sum(flt(r.leave_days) for r in doc.get("custom_deduction_breakup") or []), 3
 	)
+
+	# Sub-minute leftovers are float noise, not an uncovered debt.
+	covered = minutes - remaining
+	return int(round(covered)) if covered >= 1 else 0
 
 
 def _take_from_leave(doc, row, remaining):
