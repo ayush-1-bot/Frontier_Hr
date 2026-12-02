@@ -122,6 +122,10 @@ scheduler_events = {
 	# last_run_date), so running it every hour costs one Singles read.
 	"hourly": [
 		"frontier_hr.overtime_extension.tasks.run_if_due",
+		# Self-gates on Attendance Digest Settings the same way: one Singles
+		# read while it is off, and each schedule stamps its own last run so a
+		# failure retries on the next tick instead of waiting a week.
+		"frontier_hr.overtime_extension.attendance_digest.run_if_due",
 	],
 	# Branch-scoped replacement for hrms send_birthday_reminders (stopped in
 	# after_migrate below). See birthday_reminder/tasks.py.

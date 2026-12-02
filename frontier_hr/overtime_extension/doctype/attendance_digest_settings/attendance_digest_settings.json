@@ -1,0 +1,158 @@
+{
+ "actions": [],
+ "creation": "2026-12-02 10:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled", "company", "column_break_head", "send_hour", "send_minute",
+  "section_weekly", "weekly_enabled", "weekly_day", "weekly_period",
+  "section_monthly", "monthly_enabled", "monthly_day", "monthly_period",
+  "monthly_recipients",
+  "section_figures", "consider_grace_period", "include_short_leave",
+  "column_break_figures", "skip_if_nothing_to_report",
+  "section_message", "subject", "intro_message",
+  "section_meta", "last_weekly_run", "last_monthly_run"
+ ],
+ "fields": [
+  {
+   "default": "0",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enable Attendance Digest Emails",
+   "description": "Master switch. Nothing is sent while this is off, whatever the schedules below say."
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "description": "Leave empty to cover every company."
+  },
+  {"fieldname": "column_break_head", "fieldtype": "Column Break"},
+  {
+   "default": "9",
+   "fieldname": "send_hour",
+   "fieldtype": "Int",
+   "label": "Send Hour",
+   "description": "0-23, site time zone. The job is checked hourly and sends at or after this time."
+  },
+  {"default": "0", "fieldname": "send_minute", "fieldtype": "Int", "label": "Send Minute"},
+
+  {"fieldname": "section_weekly", "fieldtype": "Section Break", "label": "Weekly, to Every Employee"},
+  {
+   "default": "0",
+   "fieldname": "weekly_enabled",
+   "fieldtype": "Check",
+   "label": "Send Weekly",
+   "description": "Each active employee is mailed their own figures and nobody else's."
+  },
+  {
+   "default": "Monday",
+   "depends_on": "weekly_enabled",
+   "fieldname": "weekly_day",
+   "fieldtype": "Select",
+   "label": "Send On",
+   "options": "Monday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday"
+  },
+  {
+   "default": "Last 7 Days",
+   "depends_on": "weekly_enabled",
+   "fieldname": "weekly_period",
+   "fieldtype": "Select",
+   "label": "Covering",
+   "options": "Last 7 Days\nPrevious Week\nThis Week So Far"
+  },
+
+  {"fieldname": "section_monthly", "fieldtype": "Section Break", "label": "Monthly, to the Listed Employees"},
+  {
+   "default": "0",
+   "fieldname": "monthly_enabled",
+   "fieldtype": "Check",
+   "label": "Send Monthly",
+   "description": "Only the employees listed below are mailed, each their own figures."
+  },
+  {
+   "default": "1",
+   "depends_on": "monthly_enabled",
+   "fieldname": "monthly_day",
+   "fieldtype": "Int",
+   "label": "Day of Month",
+   "description": "1-28. Days past 28 are not offered, so February behaves like every other month."
+  },
+  {
+   "default": "Previous Month",
+   "depends_on": "monthly_enabled",
+   "fieldname": "monthly_period",
+   "fieldtype": "Select",
+   "label": "Covering",
+   "options": "Previous Month\nThis Month So Far"
+  },
+  {
+   "depends_on": "monthly_enabled",
+   "fieldname": "monthly_recipients",
+   "fieldtype": "Table",
+   "label": "Monthly Recipients",
+   "options": "Attendance Digest Recipient"
+  },
+
+  {"fieldname": "section_figures", "fieldtype": "Section Break", "label": "How the Figures Are Worked Out",
+   "description": "The same choices the Consolidated In and Out report offers, so the mail and the report agree."},
+  {
+   "default": "1",
+   "fieldname": "consider_grace_period",
+   "fieldtype": "Check",
+   "label": "Consider Grace Period",
+   "description": "On: lateness after the grace period. Off: lateness before it."
+  },
+  {
+   "default": "0",
+   "fieldname": "include_short_leave",
+   "fieldtype": "Check",
+   "label": "Apply Short Leave",
+   "description": "On: short leave already taken counts as time given back in the net figure."
+  },
+  {"fieldname": "column_break_figures", "fieldtype": "Column Break"},
+  {
+   "default": "1",
+   "fieldname": "skip_if_nothing_to_report",
+   "fieldtype": "Check",
+   "label": "Skip Employees With Nothing to Report",
+   "description": "Do not mail someone whose week was clean. Off: everyone gets a mail, including a nil one."
+  },
+
+  {"fieldname": "section_message", "fieldtype": "Section Break", "label": "Message"},
+  {
+   "default": "Your attendance summary: {period}",
+   "fieldname": "subject",
+   "fieldtype": "Data",
+   "label": "Subject",
+   "description": "{period}, {employee_name} and {company} are replaced."
+  },
+  {
+   "fieldname": "intro_message",
+   "fieldtype": "Small Text",
+   "label": "Opening Line",
+   "description": "Shown above the figures. Same placeholders as the subject."
+  },
+
+  {"fieldname": "section_meta", "fieldtype": "Section Break", "label": "System", "collapsible": 1},
+  {"fieldname": "last_weekly_run", "fieldtype": "Datetime", "label": "Last Weekly Run", "read_only": 1},
+  {"fieldname": "last_monthly_run", "fieldtype": "Datetime", "label": "Last Monthly Run", "read_only": 1}
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-02 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Overtime Extension",
+ "name": "Attendance Digest Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {"create": 1, "email": 1, "print": 1, "read": 1, "role": "System Manager", "share": 1, "write": 1},
+  {"create": 1, "email": 1, "print": 1, "read": 1, "role": "HR Manager", "share": 1, "write": 1}
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
