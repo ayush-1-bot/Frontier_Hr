@@ -240,8 +240,13 @@ def _attach_totals(rows, filters):
 
 
 def _duration(minutes):
-	"""Minutes as the same duration string the rest of the desk uses."""
-	return format_duration(int(round(flt(minutes) * 60)))
+	"""Minutes as the same duration string the rest of the desk uses.
+
+	format_duration answers "" for zero, which in a table reads as a figure
+	that was never worked out rather than one that came to nothing.
+	"""
+	seconds = int(round(flt(minutes) * 60))
+	return format_duration(seconds) if seconds else "0m"
 
 
 def _signed(minutes):
