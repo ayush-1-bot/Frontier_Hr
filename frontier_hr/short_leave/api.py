@@ -13,7 +13,7 @@ means, with no scheduled job to run and nothing to go stale.
 
 import frappe
 from frappe import _
-from frappe.query_builder.functions import IfNull, Sum
+from frappe.query_builder.functions import Count, IfNull, Sum
 from frappe.utils import cint, flt, get_first_day, get_last_day, getdate
 
 from frontier_hr.policy_scope import pinned_shifts
@@ -132,6 +132,28 @@ def units_for(policy, hours):
 	return flt(hours) / per_unit if per_unit else 0.0
 
 
+def charge_for(policy, hours, requests):
+	"""Units that much consumption costs against the quota, at today's rate.
+
+	Worked out from the hours taken and the number of requests, never from the
+	units stored on each row when it was filed. Those were charged at whatever
+	`hours_per_short_leave` was that day: move it from 2 hours to 1.5 and every
+	stored figure is a charge at a rate that no longer exists, while
+	`remaining_hours` converts what is left back at the new one. Two rates in
+	one sum, and a balance that cannot be reconciled with the hours actually
+	taken -- 2h 45m spent against a quota reporting 34m still free.
+
+	Deriving it here instead means a change to the policy restates the period
+	consistently, which is what an HR user changing that field expects.
+	"""
+	if policy.consumption == WHOLE_UNIT:
+		# However short each one was, it burns a whole short leave, so the
+		# number of them is the number of units.
+		return flt(requests)
+	per_unit = flt(policy.hours_per_short_leave)
+	return flt(hours) / per_unit if per_unit else 0.0
+
+
 # Roles trusted to look at someone else's quota.
 HR_ROLES = {"HR Manager", "HR User", "System Manager"}
 
@@ -149,7 +171,7 @@ def _check_read_permission(employee):
 
 
 def auto_consumed(employee, start, end, ignore_attendance=None):
-	"""Units the deduction took off the quota without the employee applying.
+	"""(hours, rows) the deduction took off the quota without the employee applying.
 
 	A `Short Leave` row in a deduction policy spends quota straight from the
 	Attendance breakup instead of raising a request, so the breakup rows are
@@ -166,7 +188,7 @@ def auto_consumed(employee, start, end, ignore_attendance=None):
 		frappe.qb.from_(row)
 		.join(att)
 		.on(row.parent == att.name)
-		.select(Sum(row.units))
+		.select(Sum(row.hours), Count(row.name))
 		.where(
 			(row.parenttype == "Attendance")
 			& (row.source == DEDUCTION_SOURCE)
@@ -182,7 +204,8 @@ def auto_consumed(employee, start, end, ignore_attendance=None):
 		# re-save would see the balance it had already spent and take less.
 		query = query.where(att.name != ignore_attendance)
 
-	return flt(query.run()[0][0])
+	hours, rows = query.run()[0]
+	return flt(hours), cint(rows)
 
 
 def balance(employee, date=None, policy=None, ignore_request=None, ignore_attendance=None):
@@ -203,19 +226,20 @@ def balance(employee, date=None, policy=None, ignore_request=None, ignore_attend
 		policy = frappe.get_cached_doc(POLICY_DOCTYPE, policy)
 
 	start, end = period_range(policy, date)
-	used = frappe.db.sql(
-		"""
-		SELECT SUM(units_consumed) FROM `tabShort Leave Request`
-		WHERE employee = %(employee)s AND docstatus = 1
-		  AND date BETWEEN %(start)s AND %(end)s
-		  AND name != %(ignore)s
-		""",
-		{"employee": employee, "start": start, "end": end, "ignore": ignore_request or ""},
-	)[0][0]
+
+	req = frappe.qb.DocType(REQUEST_DOCTYPE)
+	query = (
+		frappe.qb.from_(req)
+		.select(Sum(req.hours), Count(req.name))
+		.where((req.employee == employee) & (req.docstatus == 1) & (req.date >= start) & (req.date <= end))
+	)
+	if ignore_request:
+		query = query.where(req.name != ignore_request)
+	hours, rows = query.run()[0]
 
 	allowed = flt(policy.short_leaves_per_period)
-	requested = flt(used)
-	auto = auto_consumed(employee, start, end, ignore_attendance)
+	requested = charge_for(policy, hours, rows)
+	auto = charge_for(policy, *auto_consumed(employee, start, end, ignore_attendance))
 	used = requested + auto
 	return frappe._dict(
 		policy=policy.name,
@@ -343,11 +367,14 @@ def _shifts_on(employees, date):
 
 
 def _used_by_employee(employees, start, end):
-	"""{employee: units} spent by submitted requests in one period, one query."""
+	"""{employee: (hours, requests)} spent by submitted requests, one query.
+
+	Hours and a count, not the stored units: see `charge_for`.
+	"""
 	req = frappe.qb.DocType(REQUEST_DOCTYPE)
 	rows = (
 		frappe.qb.from_(req)
-		.select(req.employee, Sum(req.units_consumed).as_("units"))
+		.select(req.employee, Sum(req.hours).as_("hours"), Count(req.name).as_("rows"))
 		.where(
 			(req.employee.isin(list(employees)))
 			& (req.docstatus == 1)
@@ -356,11 +383,11 @@ def _used_by_employee(employees, start, end):
 		)
 		.groupby(req.employee)
 	).run(as_dict=True)
-	return {row.employee: flt(row.units) for row in rows}
+	return {row.employee: (flt(row.hours), cint(row.rows)) for row in rows}
 
 
 def _auto_used_by_employee(employees, start, end):
-	"""{employee: units} the deduction spent without a request, one query.
+	"""{employee: (hours, rows)} the deduction spent without a request, one query.
 
 	The bulk twin of `auto_consumed`; same filters, grouped instead of summed
 	for one employee.
@@ -371,7 +398,7 @@ def _auto_used_by_employee(employees, start, end):
 		frappe.qb.from_(row)
 		.join(att)
 		.on(row.parent == att.name)
-		.select(att.employee, Sum(row.units).as_("units"))
+		.select(att.employee, Sum(row.hours).as_("hours"), Count(row.name).as_("rows"))
 		.where(
 			(row.parenttype == "Attendance")
 			& (row.source == DEDUCTION_SOURCE)
@@ -383,7 +410,7 @@ def _auto_used_by_employee(employees, start, end):
 		)
 		.groupby(att.employee)
 	).run(as_dict=True)
-	return {row.employee: flt(row.units) for row in rows}
+	return {row.employee: (flt(row.hours), cint(row.rows)) for row in rows}
 
 
 def bulk_balance(employees, date=None):
@@ -455,7 +482,9 @@ def bulk_balance(employees, date=None):
 		for employee in group:
 			policy = chosen[employee]
 			allowed = flt(policy.short_leaves_per_period)
-			used = flt(requested.get(employee)) + flt(auto.get(employee))
+			spent = charge_for(policy, *requested.get(employee, (0.0, 0)))
+			auto_spent = charge_for(policy, *auto.get(employee, (0.0, 0)))
+			used = spent + auto_spent
 			remaining = max(allowed - used, 0.0)
 			out[employee] = frappe._dict(
 				policy=policy.name,
@@ -465,8 +494,8 @@ def bulk_balance(employees, date=None):
 				consumption=policy.consumption,
 				allowed=allowed,
 				used=used,
-				requested=flt(requested.get(employee)),
-				auto_used=flt(auto.get(employee)),
+				requested=spent,
+				auto_used=auto_spent,
 				remaining=remaining,
 				remaining_hours=remaining * flt(policy.hours_per_short_leave),
 			)

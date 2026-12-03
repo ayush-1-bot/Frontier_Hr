@@ -242,6 +242,7 @@ def _resync_submitted(attendance):
 	promote_status(attendance)
 	credit_paid_hours(attendance)
 	apply_deduction(attendance)
+	promote_status(attendance)
 
 	frappe.db.set_value(
 		"Attendance",

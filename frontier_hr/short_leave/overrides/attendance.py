@@ -67,11 +67,39 @@ def excused_split(doc, shift_start, shift_end, in_time, out_time):
 	return late, early
 
 
+# What the deduction writes in the Attendance breakup when it spends short
+# leave by itself. Kept in step with deduction_policy.overrides.attendance.
+DEDUCTION_SOURCE = "Short Leave"
+
+
 def _approved_hours(doc):
 	"""Hours of approved short leave on this day."""
 	if not doc.get("employee") or not doc.get("attendance_date"):
 		return 0.0
 	return flt(sum(flt(row.hours) for row in approved_requests(doc.employee, doc.attendance_date)), 3)
+
+
+def _auto_taken_hours(doc):
+	"""Hours the deduction spent out of the quota without a request.
+
+	A deduction policy that deducts from Short Leave charges the day's
+	lateness straight to the quota, so the employee pays for the missing time
+	with short leave whether or not they thought to apply for it. That is the
+	same bargain an approved request strikes, and it has to count the same way
+	here -- otherwise applying keeps the day Present and forgetting to apply
+	costs half a day, for identical hours and an identical charge.
+
+	Read from the breakup on the document, not from the database: on a save
+	this pass runs straight after the deduction wrote those rows.
+	"""
+	return flt(
+		sum(
+			flt(row.hours)
+			for row in doc.get("custom_deduction_breakup") or []
+			if row.source == DEDUCTION_SOURCE
+		),
+		3,
+	)
 
 
 def promote_status(doc, method=None):
@@ -87,9 +115,20 @@ def promote_status(doc, method=None):
 	the hours approved. The rungs are hrms's own, in hrms's order, which is why
 	a day can also climb out of Absent into Half Day.
 
-	Runs BEFORE `credit_paid_hours`, which skips an Absent day: a day promoted
-	here is then paid like any other. Only the status is touched; the hours
-	belong to that pass.
+	Runs twice in the save chain, and is written to be run any number of times:
+	it only ever raises a status, never lowers one.
+
+	  before `credit_paid_hours`  which skips an Absent day, so a day promoted
+	                              by an approved request is then paid like any
+	                              other
+	  after  `apply_deduction`    which is when the quota the deduction spent
+	                              by itself is known at all. It only ever
+	                              spends on a day it processes, and it skips
+	                              Absent days, so this pass can only find a
+	                              Half Day -- one whose hours were already
+	                              credited by the pass before it.
+
+	Only the status is touched; the hours belong to `credit_paid_hours`.
 	"""
 	if doc.get("status") not in ("Half Day", "Absent"):
 		return
@@ -103,7 +142,7 @@ def promote_status(doc, method=None):
 	if not policy or not cint(policy.mark_present_when_covered):
 		return
 
-	hours = _approved_hours(doc)
+	hours = _approved_hours(doc) + _auto_taken_hours(doc)
 	if not hours:
 		return
 

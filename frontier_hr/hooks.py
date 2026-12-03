@@ -52,12 +52,18 @@ doc_events = {
 			"frontier_hr.short_leave.overrides.attendance.promote_status",
 			"frontier_hr.short_leave.overrides.attendance.credit_paid_hours",
 			"frontier_hr.deduction_policy.overrides.attendance.apply_deduction",
+			# Again, because only now is it known whether the deduction spent
+			# short leave by itself. Raising a status is idempotent.
+			"frontier_hr.short_leave.overrides.attendance.promote_status",
 		],
 		"before_submit": [
 			"frontier_hr.overtime_extension.overrides.attendance.apply_buffer_logic",
 			"frontier_hr.short_leave.overrides.attendance.promote_status",
 			"frontier_hr.short_leave.overrides.attendance.credit_paid_hours",
 			"frontier_hr.deduction_policy.overrides.attendance.apply_deduction",
+			# Again, because only now is it known whether the deduction spent
+			# short leave by itself. Raising a status is idempotent.
+			"frontier_hr.short_leave.overrides.attendance.promote_status",
 		],
 		# Leave reserved during the save is only debited once the day is final.
 		# Accrual runs after the deduction so a day cannot earn credit toward a

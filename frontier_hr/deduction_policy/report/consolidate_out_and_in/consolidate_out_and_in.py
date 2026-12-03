@@ -419,11 +419,15 @@ def _attach_totals(rows, filters):
 		row.net_late = max(row.gross_late - row.deducted, 0)
 
 		# Time given back, less time owed. Short leave counts only when asked
-		# for, which is what the filter is.
+		# for, which is what the filter is -- and then both halves of it count:
+		# the hours already taken, and the hours still standing to the
+		# employee's name. A quota that expires at the end of the period is
+		# time they were entitled to and did not use, so it belongs on the
+		# same side of the sum as the rest of the time given back.
 		net = (
 			row.early_entry
 			+ row.late_exit
-			+ (row.short_leave_minutes if include_short_leave else 0)
+			+ (row.short_leave_minutes + row.short_leave_remaining_minutes if include_short_leave else 0)
 			- row.net_late
 			- row.early_out
 		)
