@@ -42,16 +42,20 @@ doc_events = {
 	# subtracts from the custom_base_hours that pass writes, and the base pass
 	# rebuilds that field from the punches on every save.
 	"Attendance": {
-		# credit_short_leave_hours sits BETWEEN them: the buffer pass rebuilds
+		# credit_paid_hours sits BETWEEN them: the buffer pass rebuilds
 		# custom_base_hours from the punches, the short leave adds back the
 		# hours it paid for, and the deduction then takes from what is left.
+		# promote_status comes first of the two because credit_paid_hours skips
+		# an Absent day, and a day the short leave covers is no longer absent.
 		"before_save": [
 			"frontier_hr.overtime_extension.overrides.attendance.apply_buffer_logic",
+			"frontier_hr.short_leave.overrides.attendance.promote_status",
 			"frontier_hr.short_leave.overrides.attendance.credit_paid_hours",
 			"frontier_hr.deduction_policy.overrides.attendance.apply_deduction",
 		],
 		"before_submit": [
 			"frontier_hr.overtime_extension.overrides.attendance.apply_buffer_logic",
+			"frontier_hr.short_leave.overrides.attendance.promote_status",
 			"frontier_hr.short_leave.overrides.attendance.credit_paid_hours",
 			"frontier_hr.deduction_policy.overrides.attendance.apply_deduction",
 		],

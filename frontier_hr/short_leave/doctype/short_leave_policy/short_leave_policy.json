@@ -26,6 +26,7 @@
   "consumption",
   "effect_section",
   "excuse_late_and_early",
+  "mark_present_when_covered",
   "paid"
  ],
  "fields": [
@@ -48,11 +49,12 @@
   {"default": "Actual Hours", "description": "Actual Hours charges only what was taken, so 1 hour off a 2 hour short leave leaves 1 hour. Whole Short Leave charges a full one however short the request, so every request costs one.", "fieldname": "consumption", "fieldtype": "Select", "label": "A Request Costs", "options": "Actual Hours\nWhole Short Leave", "reqd": 1},
   {"fieldname": "effect_section", "fieldtype": "Section Break", "label": "Effect on the Day"},
   {"default": "1", "description": "The late coming or early going the short leave covers is excused, so the day is not also deducted for it.", "fieldname": "excuse_late_and_early", "fieldtype": "Check", "label": "Excuse the Late Coming or Early Going"},
+  {"default": "1", "description": "The approved hours count toward the shift's own working hours thresholds, so a day the short leave covers is not left as Half Day or Absent. The hours themselves are untouched; only the day's status changes.", "fieldname": "mark_present_when_covered", "fieldtype": "Check", "label": "Mark the Day Present When It Covers the Shortfall"},
   {"default": "1", "description": "The hours are paid: they are added back to the day's payable hours. Untick to make short leave unpaid time off.", "fieldname": "paid", "fieldtype": "Check", "label": "Paid"}
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-20 10:00:00.000000",
+ "modified": "2026-12-03 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Short Leave",
  "name": "Short Leave Policy",

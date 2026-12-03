@@ -1,12 +1,16 @@
 """What an approved short leave does to the day's Attendance.
 
-Two things, each a policy switch:
+Three things, each a policy switch:
 
-  excuse_late_and_early   the minutes the short leave covers are not counted
-                          as late coming or early going, so the day is not
-                          deducted for time the employee had permission to miss
-  paid                    those hours are added back to the payable day, so
-                          the employee is paid for them
+  excuse_late_and_early      the minutes the short leave covers are not counted
+                             as late coming or early going, so the day is not
+                             deducted for time the employee had permission to
+                             miss
+  mark_present_when_covered  the approved hours count toward the shift's
+                             working hours thresholds, so the day's status is
+                             not left short either
+  paid                       those hours are added back to the payable day, so
+                             the employee is paid for them
 
 Without the first, an approved short leave would be punished exactly like an
 unapproved lateness -- the employee would spend a short leave AND lose pay for
@@ -16,6 +20,7 @@ the same two hours.
 import frappe
 from frappe.utils import cint, flt, get_time, getdate
 
+from frontier_hr.overtime_extension.overrides.attendance import _resolve_shift_name, _worked_hours
 from frontier_hr.short_leave.api import approved_requests, resolve_policy
 
 from datetime import datetime
@@ -60,6 +65,68 @@ def excused_split(doc, shift_start, shift_end, in_time, out_time):
 		early += _overlap_minutes(start, end, out_time, shift_end)
 
 	return late, early
+
+
+def _approved_hours(doc):
+	"""Hours of approved short leave on this day."""
+	if not doc.get("employee") or not doc.get("attendance_date"):
+		return 0.0
+	return flt(sum(flt(row.hours) for row in approved_requests(doc.employee, doc.attendance_date)), 3)
+
+
+def promote_status(doc, method=None):
+	"""Count approved short leave toward the day's status.
+
+	hrms decides Present / Half Day / Absent from working hours alone, in
+	`ShiftType.get_attendance`, before anyone has looked at whether the missing
+	hours were approved. An employee who came in at 9:30 on an approved short
+	leave and left on time is therefore marked Half Day -- or Absent -- for time
+	they had permission to miss, and nothing downstream puts it right.
+
+	So the same two thresholds are applied again here, to the hours worked PLUS
+	the hours approved. The rungs are hrms's own, in hrms's order, which is why
+	a day can also climb out of Absent into Half Day.
+
+	Runs BEFORE `credit_paid_hours`, which skips an Absent day: a day promoted
+	here is then paid like any other. Only the status is touched; the hours
+	belong to that pass.
+	"""
+	if doc.get("status") not in ("Half Day", "Absent"):
+		return
+
+	# A Half Day that came from a leave is not an hours shortfall. It is already
+	# accounted for, and payroll reads the pair of fields together.
+	if doc.get("leave_type") or doc.get("leave_application"):
+		return
+
+	policy = _policy_for(doc)
+	if not policy or not cint(policy.mark_present_when_covered):
+		return
+
+	hours = _approved_hours(doc)
+	if not hours:
+		return
+
+	shift = _resolve_shift_name(doc)
+	if not shift:
+		return
+
+	absent_below, half_day_below = frappe.get_cached_value(
+		"Shift Type", shift,
+		["working_hours_threshold_for_absent", "working_hours_threshold_for_half_day"],
+	)
+	covered = _worked_hours(doc) + hours
+
+	# A hair of tolerance: 7.75 worked as 7.749999 must not cost the whole day.
+	if flt(half_day_below) and covered >= flt(half_day_below) - 0.0001:
+		doc.status = "Present"
+		# Only meaningful on a Half Day, and hrms hides it elsewhere; left
+		# behind it would show up in exports as a half day that is not one.
+		doc.half_day_status = None
+	elif doc.status == "Absent" and flt(absent_below) and covered >= flt(absent_below) - 0.0001:
+		doc.status = "Half Day"
+		# What hrms itself writes for a half day with no leave record behind it.
+		doc.half_day_status = "Absent"
 
 
 def credit_paid_hours(doc, method=None):

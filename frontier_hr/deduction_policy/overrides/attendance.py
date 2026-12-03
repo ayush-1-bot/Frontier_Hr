@@ -200,6 +200,11 @@ def resync_attendance_range(doc, method=None):
 # Written back by hand rather than through doc.save(): these rows are
 # submitted and the deduction fields are not allow_on_submit.
 _RESYNC_FIELDS = (
+	# Written by the short leave pass, which the chain below re-runs: the day's
+	# status can change when an approved short leave covers the shortfall.
+	"status",
+	"half_day_status",
+	"custom_short_leave_hours",
 	"custom_deduction_policy",
 	"custom_late_coming_raw_minutes",
 	"custom_late_coming_minutes",
@@ -224,10 +229,16 @@ def _resync_submitted(attendance):
 	"""
 	cancel_leave_ledger(attendance)
 
-	# apply_buffer_logic first, in the order the save hooks run it: it rebuilds
-	# custom_base_hours from the punches, and apply_deduction subtracts from
-	# that. Without the rebuild a second resync would subtract twice.
+	# The same chain, in the same order, as the Attendance save hooks. The
+	# buffer pass rebuilds custom_base_hours from the punches and the deduction
+	# subtracts from it, so without the rebuild a second resync would subtract
+	# twice -- and without the short leave pass between them the rebuild would
+	# drop the hours an approved short leave paid for.
+	from frontier_hr.short_leave.overrides.attendance import credit_paid_hours, promote_status
+
 	apply_buffer_logic(attendance)
+	promote_status(attendance)
+	credit_paid_hours(attendance)
 	apply_deduction(attendance)
 
 	frappe.db.set_value(
