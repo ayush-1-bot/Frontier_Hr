@@ -8,8 +8,9 @@ whole company and then split per employee, so the mail and the report can
 never disagree and the report is not run once per person.
 
 Everything is read from `Attendance Digest Settings`: whether to send at all,
-which day, which period, whether the grace period counts, whether short leave
-counts, and whether to bother someone whose week was clean.
+which day, which period, who the monthly one goes to, whether the grace period
+counts, whether short leave counts, whether the short leave balance is shown,
+and whether to bother someone whose week was clean.
 """
 
 import frappe
@@ -36,8 +37,11 @@ LINES = [
 	("Early Going", "early_out_display"),
 	("Early Entry", "early_entry_display"),
 	("Late Exit", "late_exit_display"),
-	("Short Leave Left (Hours)", "short_leave_remaining_display"),
 ]
+
+# Shown only when the settings ask for it: a balance is a figure an employee
+# acts on, so HR decides whether to put it in front of them.
+SHORT_LEAVE_LINE = ("Short Leave Left (Hours)", "short_leave_remaining_display")
 
 
 def run_if_due():
@@ -144,15 +148,19 @@ def send_digest(kind, settings=None):
 
 def _audience(kind, settings):
 	"""{employee: email} for this schedule. Only employees with a work email."""
-	if kind == "monthly":
+	# Either schedule can go company-wide. Each employee is still mailed only
+	# their own row, so a wider audience never widens what anyone can see.
+	everyone = kind == "weekly" or cint(settings.monthly_to_all_employees)
+
+	if everyone:
+		conditions = {"status": "Active"}
+		if settings.company:
+			conditions["company"] = settings.company
+	else:
 		names = [row.employee for row in settings.monthly_recipients or []]
 		if not names:
 			return {}
 		conditions = {"name": ["in", names], "status": "Active"}
-	else:
-		conditions = {"status": "Active"}
-		if settings.company:
-			conditions["company"] = settings.company
 
 	people = frappe.get_all(
 		"Employee", filters=conditions, fields=["name", "user_id", "company_email", "personal_email"]
@@ -220,12 +228,16 @@ def _body(settings, row, context, start, end):
 		parts.append(f"<p>{_('No attendance was recorded for you in this period.')}</p>")
 		return "".join(parts)
 
+	lines = list(LINES)
+	if cint(settings.show_short_leave_balance):
+		lines.append(SHORT_LEAVE_LINE)
+
 	cells = "".join(
 		"<tr><td style='padding:4px 12px 4px 0'>{0}</td>"
 		"<td style='padding:4px 0;text-align:right'><b>{1}</b></td></tr>".format(
 			_(label), frappe.utils.escape_html(str(row.get(field) or "0m"))
 		)
-		for label, field in LINES
+		for label, field in lines
 	)
 	parts.append(f"<table style='border-collapse:collapse'>{cells}</table>")
 

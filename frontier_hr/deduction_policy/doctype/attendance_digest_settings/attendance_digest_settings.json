@@ -8,8 +8,9 @@
   "enabled", "company", "column_break_head", "send_hour", "send_minute",
   "section_weekly", "weekly_enabled", "weekly_day", "weekly_period",
   "section_monthly", "monthly_enabled", "monthly_day", "monthly_period",
-  "monthly_recipients",
+  "monthly_to_all_employees", "monthly_recipients",
   "section_figures", "consider_grace_period", "include_short_leave",
+  "show_short_leave_balance",
   "column_break_figures", "skip_if_nothing_to_report",
   "section_message", "subject", "intro_message",
   "section_meta", "last_weekly_run", "last_monthly_run"
@@ -64,13 +65,13 @@
    "options": "Last 7 Days\nPrevious Week\nThis Week So Far"
   },
 
-  {"fieldname": "section_monthly", "fieldtype": "Section Break", "label": "Monthly, to the Listed Employees"},
+  {"fieldname": "section_monthly", "fieldtype": "Section Break", "label": "Monthly"},
   {
    "default": "0",
    "fieldname": "monthly_enabled",
    "fieldtype": "Check",
    "label": "Send Monthly",
-   "description": "Only the employees listed below are mailed, each their own figures."
+   "description": "Everyone is mailed their own figures and nobody else's. Choose below whether that is every employee or only the listed ones."
   },
   {
    "default": "1",
@@ -89,7 +90,15 @@
    "options": "Previous Month\nThis Month So Far"
   },
   {
+   "default": "0",
    "depends_on": "monthly_enabled",
+   "fieldname": "monthly_to_all_employees",
+   "fieldtype": "Check",
+   "label": "Send to Every Employee",
+   "description": "On: every active employee is mailed their own month, the way the weekly mail works. Off: only the employees listed below."
+  },
+  {
+   "depends_on": "eval:doc.monthly_enabled && !doc.monthly_to_all_employees",
    "fieldname": "monthly_recipients",
    "fieldtype": "Table",
    "label": "Monthly Recipients",
@@ -111,6 +120,13 @@
    "fieldtype": "Check",
    "label": "Apply Short Leave",
    "description": "On: short leave already taken counts as time given back in the net figure."
+  },
+  {
+   "default": "1",
+   "fieldname": "show_short_leave_balance",
+   "fieldtype": "Check",
+   "label": "Show Short Leave Balance",
+   "description": "On: the mail shows the short leave left at the end of the period. Off: that line is left out."
   },
   {"fieldname": "column_break_figures", "fieldtype": "Column Break"},
   {
@@ -142,7 +158,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-02 10:00:00.000000",
+ "modified": "2026-12-02 12:30:00.000000",
  "modified_by": "Administrator",
  "module": "Deduction Policy",
  "name": "Attendance Digest Settings",
