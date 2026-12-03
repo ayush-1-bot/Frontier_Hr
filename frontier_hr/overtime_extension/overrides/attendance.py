@@ -150,10 +150,15 @@ def _resolve_shift_name(doc):
     if attendance_date:
         assignment = frappe.get_all(
             "Shift Assignment",
+            # No status filter. hrms flips an assignment to Inactive once its
+            # end_date has passed (update_shift_assignment_status), so "Active"
+            # means "current", not "applied". Asking for it would answer None
+            # for every past day the moment the assignment ended -- and the
+            # whole point of this fallback is historical rows. A cancelled
+            # assignment is docstatus 2 and is already excluded.
             filters={
                 "employee": doc.employee,
                 "docstatus": 1,
-                "status": "Active",
                 "start_date": ["<=", attendance_date],
             },
             or_filters=[
