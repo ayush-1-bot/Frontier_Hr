@@ -216,6 +216,41 @@ def _period_key(doc, policy):
 # Granting
 # ---------------------------------------------------------------------------
 
+def _headroom(policy, employee, allocation):
+	"""Leaves that may still be added before the Leave Type's own ceiling.
+
+	`max_leaves_allowed` on the Leave Type is hrms's cap on what may be
+	allocated in a leave period, and `allow_over_allocation` is its escape
+	hatch. hrms enforces both in LeaveAllocation.validate_leave_allocation_days
+	-- which a top-up never reaches, because it writes total_leaves_allocated
+	with db_set. So the same question is asked here, over the same period and
+	with hrms's own helper, rather than letting accrual walk past a limit HR
+	set.
+
+	None means no ceiling.
+	"""
+	ceiling, over_allocation = frappe.get_cached_value(
+		"Leave Type", policy.leave_type, ["max_leaves_allowed", "allow_over_allocation"]
+	)
+	if not flt(ceiling) or cint(over_allocation):
+		return None
+
+	from hrms.hr.doctype.leave_allocation.leave_allocation import get_leave_allocation_for_period
+	from hrms.hr.utils import get_leave_period
+
+	start, end = getdate(allocation.from_date), getdate(allocation.to_date)
+	# A Leave Period that contains the allocation is the window hrms measures
+	# over; without one the allocation's own dates are the period.
+	for row in get_leave_period(start, end, employee.company) or []:
+		if getdate(row.from_date) <= start and end <= getdate(row.to_date):
+			start, end = getdate(row.from_date), getdate(row.to_date)
+
+	allocated = get_leave_allocation_for_period(
+		employee.name, policy.leave_type, start, end, exclude_allocation=allocation.name
+	)
+	return flt(ceiling) - flt(allocated) - flt(allocation.total_leaves_allocated)
+
+
 def _grant(doc, policy, employee, leaves, counter_before, counter_after, period):
 	"""Returns True only when the leave actually reached an allocation, so a
 	refusal leaves the counter untouched and the day can be retried."""
@@ -223,6 +258,19 @@ def _grant(doc, policy, employee, leaves, counter_before, counter_after, period)
 	allocation = _find_allocation(employee.name, policy, date)
 
 	if allocation:
+		# Only a grant is capped. A claw-back takes back what was given and can
+		# never push the allocation above a ceiling.
+		headroom = _headroom(policy, employee, allocation) if flt(leaves) > 0 else None
+		if headroom is not None and flt(leaves) > headroom + 0.0001:
+			# Refused whole rather than part-granted: the counter arithmetic
+			# assumes a full grant, and the days stay on the counter, so the
+			# leave is granted if the ceiling is ever raised.
+			frappe.logger().info(
+				f"Attendance Leave Accrual: {employee.name} has reached the "
+				f"{policy.leave_type} allocation ceiling; {flt(leaves)} day(s) "
+				f"held on the counter"
+			)
+			return False
 		_top_up(allocation, leaves, date)
 	elif cint(policy.create_allocation_if_missing):
 		# hrms refuses an allocation of zero, so a first grant has to create it

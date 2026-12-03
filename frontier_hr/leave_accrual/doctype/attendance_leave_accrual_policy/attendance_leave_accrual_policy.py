@@ -4,7 +4,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt
+from frappe.utils import cint, flt
 
 from frontier_hr.policy_scope import dedupe_shifts, fold_legacy_shift
 
@@ -15,6 +15,7 @@ class AttendanceLeaveAccrualPolicy(Document):
 		dedupe_shifts(self)
 		self.validate_credits()
 		self.validate_threshold()
+		self.validate_leave_type()
 
 	def validate_credits(self):
 		"""A status listed twice would credit a day twice over."""
@@ -28,6 +29,44 @@ class AttendanceLeaveAccrualPolicy(Document):
 
 		if not any(flt(row.credit) or flt(row.half_day_credit) for row in self.credits):
 			frappe.throw(_("At least one status must earn credit, or the counter can never move."))
+
+	def validate_leave_type(self):
+		"""Refuse a Leave Type that cannot sensibly be earned by attendance.
+
+		The three settings below each make the grant wrong rather than merely
+		unusual, and none of them shows up as an error later -- the leave is
+		granted and the damage is quiet:
+
+		  Is Leave Without Pay   unpaid time cannot be earned by working; the
+		                         employee would build up leave that pays nothing
+		  Is Compensatory        hrms allocates these from a Compensatory Leave
+		                         Request, so attendance would grant them twice
+		  Is Earned Leave        hrms's own allocate_earned_leaves scheduler
+		                         already accrues these on a frequency, so every
+		                         grant here is on top of one hrms made
+
+		`applicable_after` and `max_leaves_allowed` are read at the time of the
+		grant instead, in leave_accrual/overrides/attendance.py: they change how
+		much is granted and when, not whether the type may be used at all.
+		"""
+		if not self.leave_type:
+			return
+
+		settings = frappe.get_cached_value(
+			"Leave Type", self.leave_type, ["is_lwp", "is_compensatory", "is_earned_leave"], as_dict=True
+		)
+		reasons = {
+			"is_lwp": _("is Leave Without Pay, which cannot be earned by working"),
+			"is_compensatory": _("is compensatory, and is allocated from a Compensatory Leave Request"),
+			"is_earned_leave": _("is an hrms earned leave, which hrms already accrues on its own schedule"),
+		}
+		for field, reason in reasons.items():
+			if cint(settings.get(field)):
+				frappe.throw(
+					_("{0} {1}. Choose a plain leave type for attendance accrual.").format(
+						frappe.bold(self.leave_type), reason
+					)
+				)
 
 	def validate_threshold(self):
 		"""A zero threshold would grant leave forever on the first credited day."""
