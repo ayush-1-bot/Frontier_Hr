@@ -73,9 +73,7 @@ def _columns(filters):
 		{"label": _("Short Leave Left"), "fieldname": "short_leave_remaining",
 		 "fieldtype": "Float", "precision": 2, "width": 130},
 		duration(_("Short Leave Left (Hours)"), "short_leave_remaining_display", 170),
-		duration(_("Extra Worked, Not Credited"), "uncredited_display", 200),
-		{"label": _("Days"), "fieldname": "days", "fieldtype": "Int", "width": 70},
-		{"label": _("Half Days"), "fieldname": "half_days", "fieldtype": "Int", "width": 100},
+		{"label": _("Days"), "fieldname": "days", "fieldtype": "Float", "precision": 1, "width": 70},
 		{"label": _("One Punch"), "fieldname": "inferred_days", "fieldtype": "Int", "width": 110},
 		{"label": _("Skipped"), "fieldname": "skipped_days", "fieldtype": "Int", "width": 90},
 		{"label": _("Company"), "fieldname": "company", "fieldtype": "Link",
@@ -250,8 +248,9 @@ def _uncredited_minutes(row, clock):
 	A Half Day asks only for the shift's `working_hours_threshold_for_absent`
 	-- below it the day is Absent instead. Everything above that line was
 	worked and earns nothing extra: half a day is half a day whether it took
-	3.5 hours or 7. That gap is real time at work and is the one figure a Half
-	Day contributes here.
+	3.5 hours or 7. That gap is real time at work, so it is counted as Late
+	Exit -- time stayed beyond what the day credits -- and is the one figure a
+	Half Day contributes here.
 
 	Zero when the shift sets no such minimum, because then nothing says what
 	the half day was owed.
@@ -284,7 +283,7 @@ def _aggregate(filters):
 				department=row.department, company=row.company,
 				gross_late=0, deducted=0, early_out=0, early_entry=0, late_exit=0,
 				short_leave_minutes=0, days=0, skipped_days=0, inferred_days=0,
-				half_days=0, uncredited=0,
+				half_days=0,
 			)
 
 		if _is_single_punch(row, punches):
@@ -313,7 +312,9 @@ def _aggregate(filters):
 			# want of hours, so there is nothing uncredited about it.
 			if not row.leave_type:
 				bucket.half_days += 1
-				bucket.uncredited += _uncredited_minutes(row, clocks.get(row.shift))
+				# Time worked past what the half day asked for is time stayed
+				# beyond what the day counts, which is Late Exit.
+				bucket.late_exit += _uncredited_minutes(row, clocks.get(row.shift))
 			continue
 
 		bucket.days += 1
@@ -332,6 +333,11 @@ def _aggregate(filters):
 			bucket.deducted += cint(row.custom_deduction_minutes)
 		if include_short_leave:
 			bucket.short_leave_minutes += flt(row.custom_short_leave_hours) * 60.0
+
+	for bucket in totals.values():
+		# A half day is half a day present: 12 full days and one half day is
+		# 12.5, which is the figure payroll and the employee both expect.
+		bucket.days = flt(bucket.days) + 0.5 * bucket.half_days
 
 	return sorted(totals.values(), key=lambda r: (r.employee_name or "", r.employee))
 
@@ -381,7 +387,6 @@ def _attach_totals(rows, filters):
 		row.late_exit_display = _duration(row.late_exit)
 		row.short_leave_display = _duration(row.short_leave_minutes)
 		row.short_leave_remaining_display = _duration(row.short_leave_remaining_minutes)
-		row.uncredited_display = _duration(row.uncredited)
 		row.net_adjustment_minutes = net
 		row.net_adjustment = _signed(net)
 
@@ -406,7 +411,6 @@ def _summary(rows):
 	owed = sum(row.net_late for row in rows)
 	settled = sum(row.deducted for row in rows)
 	skipped = sum(row.skipped_days for row in rows)
-	uncredited = sum(row.uncredited for row in rows)
 
 	summary = [
 		{"label": _("Employees"), "value": len(rows), "datatype": "Int"},
@@ -415,13 +419,6 @@ def _summary(rows):
 		{"label": _("Already Deducted"), "value": _duration(settled), "datatype": "Data",
 		 "indicator": "Blue"},
 	]
-	if uncredited:
-		# Hours the staff worked and the day did not pay for. Worth a tile of
-		# its own: it is the one figure here that nobody is asked to settle.
-		summary.append({
-			"label": _("Extra Worked, Not Credited"),
-			"value": _duration(uncredited), "datatype": "Data", "indicator": "Orange",
-		})
 	if skipped:
 		# Not a footnote: every skipped day is an Attendance row somebody has
 		# to repair, and it is invisible in the table by design.

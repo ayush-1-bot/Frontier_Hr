@@ -106,7 +106,7 @@
   },
 
   {"fieldname": "section_figures", "fieldtype": "Section Break", "label": "How the Figures Are Worked Out",
-   "description": "The same choices the In and Out report offers, so the mail and the report agree."},
+   "description": "The same choices the Consolidate Out and In report offers, so the mail and the report agree."},
   {
    "default": "1",
    "fieldname": "consider_grace_period",
