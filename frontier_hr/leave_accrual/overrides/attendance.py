@@ -13,6 +13,11 @@ The grant tops up the employee's Leave Allocation the way hrms's own earned
 leave does, so it shows in every balance screen. Writing a ledger entry alone
 would not: hrms reads the allocated side from `Leave Allocation` rows only.
 
+A day inside the Leave Type's waiting period earns nothing. `applicable_after`
+on the Leave Type is hrms's own waiting period, and hrms already blocks the
+Leave Application until it passes, so earning before it would build a balance
+the employee cannot touch.
+
 Idempotent in both directions. `custom_accrual_credit_days` on the Attendance
 records what that row contributed, so a re-save never credits twice and a
 cancel takes back exactly what was given — including clawing back a grant if
@@ -323,8 +328,40 @@ def _leave_is_paid(doc):
 	return not cint(frappe.db.get_value("Leave Type", leave_type, "is_lwp"))
 
 
+def _eligible_on(doc, policy):
+	"""False while the day falls inside the Leave Type's waiting period.
+
+	Read exactly the way hrms reads it in
+	`LeaveApplication.validate_applicable_after` -- calendar days since Date of
+	Joining -- so the first day an employee may apply is the first day they
+	earn. Anything else would have them earning leave that hrms refuses to let
+	them take.
+
+	No leave type, no waiting period or no joining date on record: nothing to
+	hold the day back, so it earns as before.
+	"""
+	if not policy.leave_type:
+		return True
+
+	waiting = cint(frappe.get_cached_value("Leave Type", policy.leave_type, "applicable_after"))
+	if waiting <= 0:
+		return True
+
+	joining = frappe.get_cached_value("Employee", doc.employee, "date_of_joining")
+	if not joining:
+		return True
+
+	return date_diff(getdate(doc.attendance_date), getdate(joining)) >= waiting
+
+
 def _credit_for(doc, policy):
 	"""Days this Attendance earns, from the policy's table."""
+	# Inside the waiting period the day is simply worth nothing: the counter
+	# does not move and no grant is made. Days there are not banked for later
+	# -- the employee starts earning from the day they become eligible.
+	if not _eligible_on(doc, policy):
+		return 0.0
+
 	# Work From Home has its own row in the credit table, so it needs no
 	# switch of its own: set that row to 1 to rate it as a full present day.
 	status = doc.get("status")
