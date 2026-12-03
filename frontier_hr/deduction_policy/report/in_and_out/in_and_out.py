@@ -73,7 +73,9 @@ def _columns(filters):
 		{"label": _("Short Leave Left"), "fieldname": "short_leave_remaining",
 		 "fieldtype": "Float", "precision": 2, "width": 130},
 		duration(_("Short Leave Left (Hours)"), "short_leave_remaining_display", 170),
+		duration(_("Extra Worked, Not Credited"), "uncredited_display", 200),
 		{"label": _("Days"), "fieldname": "days", "fieldtype": "Int", "width": 70},
+		{"label": _("Half Days"), "fieldname": "half_days", "fieldtype": "Int", "width": 100},
 		{"label": _("One Punch"), "fieldname": "inferred_days", "fieldtype": "Int", "width": 110},
 		{"label": _("Skipped"), "fieldname": "skipped_days", "fieldtype": "Int", "width": 90},
 		{"label": _("Company"), "fieldname": "company", "fieldtype": "Link",
@@ -98,7 +100,7 @@ def _attendance_rows(filters):
 			att.custom_early_out_minutes, att.custom_early_out_raw_minutes,
 			att.custom_early_ot_minutes, att.custom_late_ot_minutes,
 			att.custom_deduction_minutes, att.custom_deduction_report_only,
-			att.custom_short_leave_hours,
+			att.custom_short_leave_hours, att.working_hours, att.leave_type,
 		)
 		.where(
 			(att.docstatus == 1)
@@ -107,12 +109,16 @@ def _attendance_rows(filters):
 		)
 	)
 
-	# Absent and Half Day carry no meaningful in/out pair to measure against a
-	# full shift, matching how the deduction policy treats them -- except where
-	# the day holds a lone punch, which hrms marks Absent for want of hours
-	# worked and which is exactly the row this report places by hand.
+	# An Absent day carries no meaningful in/out pair to measure against a full
+	# shift, matching how the deduction policy treats it -- except where it
+	# holds a lone punch, which hrms marks Absent for want of hours worked and
+	# which is exactly the row this report places by hand.
+	#
+	# A Half Day is kept for one figure only: the hours worked past the half
+	# day's own minimum, which the day never credits. Its late and early
+	# figures stay out, as before.
 	query = query.where(
-		att.status.notin(["Absent", "Half Day"])
+		(att.status != "Absent")
 		| (att.in_time.isnotnull() & att.out_time.isnull())
 	)
 
@@ -189,7 +195,8 @@ def _is_single_punch(row, punches):
 
 
 def _shift_clocks(names):
-	"""{shift: (start, end, late grace, early grace)} for the shifts in play."""
+	"""{shift: clock} for the shifts in play: start, end, both graces, and the
+	hours a half day has to reach before it is marked Absent instead."""
 	names = [name for name in dict.fromkeys(names) if name]
 	if not names:
 		return {}
@@ -198,7 +205,8 @@ def _shift_clocks(names):
 		frappe.qb.from_(shift)
 		.select(shift.name, shift.start_time, shift.end_time,
 		        shift.enable_late_entry_marking, shift.late_entry_grace_period,
-		        shift.enable_early_exit_marking, shift.early_exit_grace_period)
+		        shift.enable_early_exit_marking, shift.early_exit_grace_period,
+		        shift.working_hours_threshold_for_absent)
 		.where(shift.name.isin(names))
 	).run(as_dict=True)
 	return {row.name: row for row in rows}
@@ -236,6 +244,26 @@ def _place_single_punch(row, clock, grace):
 	return 0, max(minutes(end - punch) - allowance, 0), 0, minutes(punch - end)
 
 
+def _uncredited_minutes(row, clock):
+	"""Minutes worked on a Half Day that the day never credited.
+
+	A Half Day asks only for the shift's `working_hours_threshold_for_absent`
+	-- below it the day is Absent instead. Everything above that line was
+	worked and earns nothing extra: half a day is half a day whether it took
+	3.5 hours or 7. That gap is real time at work and is the one figure a Half
+	Day contributes here.
+
+	Zero when the shift sets no such minimum, because then nothing says what
+	the half day was owed.
+	"""
+	if not clock:
+		return 0
+	minimum = flt(clock.working_hours_threshold_for_absent)
+	if minimum <= 0:
+		return 0
+	return max(int(round((flt(row.working_hours) - minimum) * 60.0)), 0)
+
+
 def _aggregate(filters):
 	"""Day rows folded into one row per employee."""
 	days = _attendance_rows(filters)
@@ -256,6 +284,7 @@ def _aggregate(filters):
 				department=row.department, company=row.company,
 				gross_late=0, deducted=0, early_out=0, early_entry=0, late_exit=0,
 				short_leave_minutes=0, days=0, skipped_days=0, inferred_days=0,
+				half_days=0, uncredited=0,
 			)
 
 		if _is_single_punch(row, punches):
@@ -273,6 +302,18 @@ def _aggregate(filters):
 			bucket.early_out += early_out
 			bucket.early_entry += early_entry
 			bucket.late_exit += late_exit
+			continue
+
+		if row.status == "Half Day":
+			# Counted for the uncredited time alone. Its late and early figures
+			# are left out, as they were when the row was excluded outright, so
+			# no existing column moves because of this.
+			#
+			# A Half Day backed by a leave is half a day by arrangement, not for
+			# want of hours, so there is nothing uncredited about it.
+			if not row.leave_type:
+				bucket.half_days += 1
+				bucket.uncredited += _uncredited_minutes(row, clocks.get(row.shift))
 			continue
 
 		bucket.days += 1
@@ -340,6 +381,7 @@ def _attach_totals(rows, filters):
 		row.late_exit_display = _duration(row.late_exit)
 		row.short_leave_display = _duration(row.short_leave_minutes)
 		row.short_leave_remaining_display = _duration(row.short_leave_remaining_minutes)
+		row.uncredited_display = _duration(row.uncredited)
 		row.net_adjustment_minutes = net
 		row.net_adjustment = _signed(net)
 
@@ -364,6 +406,7 @@ def _summary(rows):
 	owed = sum(row.net_late for row in rows)
 	settled = sum(row.deducted for row in rows)
 	skipped = sum(row.skipped_days for row in rows)
+	uncredited = sum(row.uncredited for row in rows)
 
 	summary = [
 		{"label": _("Employees"), "value": len(rows), "datatype": "Int"},
@@ -372,6 +415,13 @@ def _summary(rows):
 		{"label": _("Already Deducted"), "value": _duration(settled), "datatype": "Data",
 		 "indicator": "Blue"},
 	]
+	if uncredited:
+		# Hours the staff worked and the day did not pay for. Worth a tile of
+		# its own: it is the one figure here that nobody is asked to settle.
+		summary.append({
+			"label": _("Extra Worked, Not Credited"),
+			"value": _duration(uncredited), "datatype": "Data", "indicator": "Orange",
+		})
 	if skipped:
 		# Not a footnote: every skipped day is an Attendance row somebody has
 		# to repair, and it is invisible in the table by design.

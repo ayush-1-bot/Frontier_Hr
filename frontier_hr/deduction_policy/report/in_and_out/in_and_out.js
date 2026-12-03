@@ -1,7 +1,7 @@
 // Copyright (c) 2026, Frontier Softech
 // For license information, please see license.txt
 
-frappe.query_reports["Consolidated In and Out"] = {
+frappe.query_reports["In and Out"] = {
 	filters: [
 		{
 			fieldname: "from_date",

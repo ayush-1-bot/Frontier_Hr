@@ -3,7 +3,7 @@
 
 """Mail each employee their own attendance figures, weekly or monthly.
 
-The figures are the Consolidated In and Out report's, asked for once for the
+The figures are the In and Out report's, asked for once for the
 whole company and then split per employee, so the mail and the report can
 never disagree and the report is not run once per person.
 
@@ -20,9 +20,7 @@ from frappe.utils import (
 	getdate, now_datetime, nowdate,
 )
 
-from frontier_hr.deduction_policy.report.consolidated_in_and_out.consolidated_in_and_out import (
-	execute as run_report,
-)
+from frontier_hr.deduction_policy.report.in_and_out.in_and_out import execute as run_report
 
 SETTINGS = "Attendance Digest Settings"
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
