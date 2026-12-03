@@ -18,16 +18,20 @@ being visible.
 
 import frappe
 from frappe import _
-from frappe.utils import cint, flt, format_duration
+from datetime import timedelta
+
+from frappe.utils import cint, flt, format_duration, get_datetime, getdate
 
 from frontier_hr.short_leave.api import bulk_balance
 
-# An Attendance whose whole day rests on a single punch cannot be measured.
-# The device writes that punch into `in_time` whichever end of the day it came
-# from, so an evening-only checkout is read as an arrival hours after the shift
-# began and the day reports a lateness nobody owes. Those rows are dropped,
-# and the count is reported so the data still gets fixed.
-SINGLE_PUNCH = "single punch"
+# An Attendance whose whole day rests on a single punch has no measured pair:
+# the device writes that punch into `in_time` whichever end of the day it came
+# from, so an evening-only checkout would otherwise read as an arrival hours
+# after the shift began. The punch is placed by whichever end of the shift it
+# is nearer to -- near the start it is an arrival and counts as late coming,
+# near the end it is a departure and counts as early going or late exit. The
+# other half of that day stays unknown and is not guessed at.
+UNPLACEABLE = "one punch, no shift to place it against"
 
 
 def execute(filters=None):
@@ -70,6 +74,7 @@ def _columns(filters):
 		 "fieldtype": "Float", "precision": 2, "width": 130},
 		duration(_("Short Leave Left (Hours)"), "short_leave_remaining_display", 170),
 		{"label": _("Days"), "fieldname": "days", "fieldtype": "Int", "width": 70},
+		{"label": _("One Punch"), "fieldname": "inferred_days", "fieldtype": "Int", "width": 110},
 		{"label": _("Skipped"), "fieldname": "skipped_days", "fieldtype": "Int", "width": 90},
 		{"label": _("Company"), "fieldname": "company", "fieldtype": "Link",
 		 "options": "Company", "width": 140, "hidden": 1},
@@ -88,7 +93,7 @@ def _attendance_rows(filters):
 		.on(emp.name == att.employee)
 		.select(
 			att.name, att.employee, att.employee_name, att.department, att.company,
-			att.attendance_date, att.status, att.in_time, att.out_time,
+			att.attendance_date, att.status, att.shift, att.in_time, att.out_time,
 			att.custom_late_coming_minutes, att.custom_late_coming_raw_minutes,
 			att.custom_early_out_minutes, att.custom_early_out_raw_minutes,
 			att.custom_early_ot_minutes, att.custom_late_ot_minutes,
@@ -103,8 +108,13 @@ def _attendance_rows(filters):
 	)
 
 	# Absent and Half Day carry no meaningful in/out pair to measure against a
-	# full shift, matching how the deduction policy treats them.
-	query = query.where(att.status.notin(["Absent", "Half Day"]))
+	# full shift, matching how the deduction policy treats them -- except where
+	# the day holds a lone punch, which hrms marks Absent for want of hours
+	# worked and which is exactly the row this report places by hand.
+	query = query.where(
+		att.status.notin(["Absent", "Half Day"])
+		| (att.in_time.isnotnull() & att.out_time.isnull())
+	)
 
 	for field, column in (
 		("company", att.company),
@@ -165,7 +175,7 @@ def _punch_counts(names):
 
 
 def _is_single_punch(row, punches):
-	"""True when the day rests on one punch and cannot be measured.
+	"""True when the day rests on one punch.
 
 	Three signatures, because the link between Checkin and Attendance is not
 	always written: exactly one linked checkin, an arrival with no departure,
@@ -178,6 +188,54 @@ def _is_single_punch(row, punches):
 	return bool(row.in_time) and row.in_time == row.out_time
 
 
+def _shift_clocks(names):
+	"""{shift: (start, end, late grace, early grace)} for the shifts in play."""
+	names = [name for name in dict.fromkeys(names) if name]
+	if not names:
+		return {}
+	shift = frappe.qb.DocType("Shift Type")
+	rows = (
+		frappe.qb.from_(shift)
+		.select(shift.name, shift.start_time, shift.end_time,
+		        shift.enable_late_entry_marking, shift.late_entry_grace_period,
+		        shift.enable_early_exit_marking, shift.early_exit_grace_period)
+		.where(shift.name.isin(names))
+	).run(as_dict=True)
+	return {row.name: row for row in rows}
+
+
+def _place_single_punch(row, clock, grace):
+	"""Read the lone punch as an arrival or a departure, by which end it is near.
+
+	Returns (late, early_out, early_entry, late_exit) in minutes. Only the half
+	the punch speaks to is filled in; the other half of the day is unknown and
+	is left at zero rather than invented.
+	"""
+	if not clock or not row.in_time or clock.start_time is None or clock.end_time is None:
+		return 0, 0, 0, 0
+
+	date = getdate(row.attendance_date)
+	start = get_datetime(date) + clock.start_time
+	end = get_datetime(date) + clock.end_time
+	# A shift that ends before it starts runs past midnight.
+	if end <= start:
+		end += timedelta(days=1)
+
+	punch = get_datetime(row.in_time)
+	minutes = lambda delta: max(int(round(delta.total_seconds() / 60.0)), 0)
+
+	if abs(punch - start) <= abs(punch - end):
+		# Nearer the start of the shift: an arrival.
+		allowance = cint(clock.late_entry_grace_period) if (
+			grace and cint(clock.enable_late_entry_marking)) else 0
+		return max(minutes(punch - start) - allowance, 0), 0, minutes(start - punch), 0
+
+	# Nearer the end: a departure.
+	allowance = cint(clock.early_exit_grace_period) if (
+		grace and cint(clock.enable_early_exit_marking)) else 0
+	return 0, max(minutes(end - punch) - allowance, 0), 0, minutes(punch - end)
+
+
 def _aggregate(filters):
 	"""Day rows folded into one row per employee."""
 	days = _attendance_rows(filters)
@@ -185,6 +243,7 @@ def _aggregate(filters):
 		return []
 
 	punches = _punch_counts([row.name for row in days])
+	clocks = _shift_clocks([row.shift for row in days])
 	grace = cint(filters.get("consider_grace_period"))
 	include_short_leave = cint(filters.get("include_short_leave"))
 
@@ -196,11 +255,24 @@ def _aggregate(filters):
 				employee=row.employee, employee_name=row.employee_name,
 				department=row.department, company=row.company,
 				gross_late=0, deducted=0, early_out=0, early_entry=0, late_exit=0,
-				short_leave_minutes=0, days=0, skipped_days=0,
+				short_leave_minutes=0, days=0, skipped_days=0, inferred_days=0,
 			)
 
 		if _is_single_punch(row, punches):
-			bucket.skipped_days += 1
+			# Nothing was measured on this day, so the stored figures are all
+			# zero. The punch itself is the only evidence; place it.
+			clock = clocks.get(row.shift)
+			if not (clock and row.in_time and clock.start_time is not None):
+				# No shift to measure the punch against, so it says nothing at
+				# all. Not the same as a punch that landed exactly on time.
+				bucket.skipped_days += 1
+				continue
+			late, early_out, early_entry, late_exit = _place_single_punch(row, clock, grace)
+			bucket.inferred_days += 1
+			bucket.gross_late += late
+			bucket.early_out += early_out
+			bucket.early_entry += early_entry
+			bucket.late_exit += late_exit
 			continue
 
 		bucket.days += 1
@@ -304,7 +376,7 @@ def _summary(rows):
 		# Not a footnote: every skipped day is an Attendance row somebody has
 		# to repair, and it is invisible in the table by design.
 		summary.append({
-			"label": _("Days Skipped ({0})").format(SINGLE_PUNCH),
+			"label": _("Days Skipped ({0})").format(UNPLACEABLE),
 			"value": skipped, "datatype": "Int", "indicator": "Orange",
 		})
 	return summary
