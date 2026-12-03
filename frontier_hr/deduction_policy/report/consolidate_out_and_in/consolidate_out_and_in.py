@@ -418,16 +418,18 @@ def _attach_totals(rows, filters):
 	for row in rows:
 		row.net_late = max(row.gross_late - row.deducted, 0)
 
-		# Time given back, less time owed. Short leave counts only when asked
-		# for, which is what the filter is -- and then both halves of it count:
-		# the hours already taken, and the hours still standing to the
-		# employee's name. A quota that expires at the end of the period is
-		# time they were entitled to and did not use, so it belongs on the
-		# same side of the sum as the rest of the time given back.
+		# Time given back, less time owed.
+		#
+		# Only the UNUSED quota counts. The hours a short leave already paid
+		# for are spent, not earned: the deduction took them out of gross_late
+		# above, and a day an approved request excused never reached gross_late
+		# at all. Adding short_leave_minutes here would credit the same relief
+		# a second time. The column stays on the report because HR wants to see
+		# what the quota was spent on; it is not part of the net.
 		net = (
 			row.early_entry
 			+ row.late_exit
-			+ (row.short_leave_minutes + row.short_leave_remaining_minutes if include_short_leave else 0)
+			+ (row.short_leave_remaining_minutes if include_short_leave else 0)
 			- row.net_late
 			- row.early_out
 		)
