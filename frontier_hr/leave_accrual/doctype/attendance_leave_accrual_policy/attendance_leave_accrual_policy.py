@@ -68,6 +68,62 @@ class AttendanceLeaveAccrualPolicy(Document):
 					)
 				)
 
+	@frappe.whitelist(methods=["POST"])
+	def preview_sync(self) -> dict:
+		"""What Sync Counter would do. Reads only."""
+		from frontier_hr.leave_accrual import sync
+
+		self.check_permission("read")
+		return sync.preview(self.name)
+
+	@frappe.whitelist(methods=["POST"])
+	def sync_counter(self) -> dict:
+		"""Judge every unjudged day up to `sync_upto_date` and credit the counter.
+
+		POST, not GET: it writes, and a GET request is not committed.
+
+		Granting leave is not a read-only correction, so this asks for HR Manager
+		on top of write permission on the policy - the same bar
+		delayed_attendance_fix uses for rewriting attendance.
+		"""
+		from frontier_hr.leave_accrual import sync
+
+		self.check_permission("write")
+		if "HR Manager" not in frappe.get_roles():
+			frappe.throw(_("Only HR Manager can sync the accrual counter."), frappe.PermissionError)
+
+		upto = sync._validate_upto(self)
+		pending = sync.preview(self.name)
+
+		if pending["in_scope"] > sync.BACKGROUND_THRESHOLD:
+			# Too many days to judge inside a request. Each day loads an
+			# Attendance, resolves its policy and may open a Leave Allocation.
+			job = frappe.enqueue(
+				"frontier_hr.leave_accrual.sync.run_in_background",
+				queue="long",
+				timeout=7200,
+				job_id=f"accrual_sync::{self.name}",
+				deduplicate=True,
+				policy_name=self.name,
+				employee=self.sync_employee,
+				upto=str(upto),
+				requested_by=frappe.session.user,
+			)
+			# deduplicate=True returns None when a job with this id is already
+			# queued or running (frappe.utils.background_jobs.enqueue). Say so
+			# instead of reporting a second run that was never started - and
+			# never touch job.id without this check, which is the bug behind
+			# hrms shift_type.py's "NoneType has no attribute 'id'".
+			return {
+				"queued": bool(job),
+				"already_running": not job,
+				"in_scope": pending["in_scope"],
+			}
+
+		result = sync.run(self.name, employee=self.sync_employee, upto=upto)
+		result["queued"] = False
+		return result
+
 	def validate_threshold(self):
 		"""A zero threshold would grant leave forever on the first credited day."""
 		if flt(self.days_required) <= 0:

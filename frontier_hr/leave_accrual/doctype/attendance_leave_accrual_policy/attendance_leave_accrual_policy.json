@@ -35,7 +35,13 @@
   "reset_period",
   "carry_forward_remainder",
   "column_break_reset",
-  "carry_forward_counter"
+  "carry_forward_counter",
+  "sync_section",
+  "sync_upto_date",
+  "sync_employee",
+  "column_break_sync",
+  "last_synced_on",
+  "last_sync_summary"
  ],
  "fields": [
   {
@@ -232,11 +238,45 @@
    "fieldname": "carry_forward_counter",
    "fieldtype": "Check",
    "label": "Carry Counter to Next Period"
+  },
+  {
+   "fieldname": "sync_section",
+   "fieldtype": "Section Break",
+   "label": "Manual Sync"
+  },
+  {
+   "fieldname": "sync_upto_date",
+   "fieldtype": "Date",
+   "label": "Sync Counter Up To",
+   "description": "Sync Counter judges every day on or before this date that is not yet ticked as counted. Re-running is safe: a day already counted is skipped by its tick, so a late biometric sync is picked up on the next run."
+  },
+  {
+   "fieldname": "sync_employee",
+   "fieldtype": "Link",
+   "label": "Only This Employee",
+   "options": "Employee",
+   "description": "Leave blank to sync every employee this policy matches."
+  },
+  {
+   "fieldname": "column_break_sync",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "last_synced_on",
+   "fieldtype": "Datetime",
+   "label": "Last Synced On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_sync_summary",
+   "fieldtype": "Small Text",
+   "label": "Last Sync Summary",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-27 10:00:00.000000",
+ "modified": "2026-12-07 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Leave Accrual",
  "name": "Attendance Leave Accrual Policy",

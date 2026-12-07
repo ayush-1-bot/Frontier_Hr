@@ -22,6 +22,11 @@ Idempotent in both directions. `custom_accrual_credit_days` on the Attendance
 records what that row contributed, so a re-save never credits twice and a
 cancel takes back exactly what was given — including clawing back a grant if
 the cancellation drops the counter back below the threshold.
+
+`custom_accrual_counted` is the companion flag: ticked once a day has been
+judged, even when it earns nothing. It carries no arithmetic — see
+`_mark_counted` for why the credit float cannot answer "has this been counted?"
+on its own. It is what the policy's Sync Counter button filters on.
 """
 
 import frappe
@@ -50,11 +55,11 @@ def accrue_on_submit(doc, method=None):
 
 	credit = _credit_for(doc, policy)
 	already = flt(doc.get("custom_accrual_credit_days"))
-	if abs(credit - already) < 0.0001:
-		return  # nothing changed
+	if abs(credit - already) >= 0.0001:
+		_apply_credit(doc, policy, credit - already)
+		doc.db_set("custom_accrual_credit_days", credit, update_modified=False)
 
-	_apply_credit(doc, policy, credit - already)
-	doc.db_set("custom_accrual_credit_days", credit, update_modified=False)
+	_mark_counted(doc, 1)
 
 
 def resync_attendance_range(doc, method=None):
@@ -102,13 +107,40 @@ def resync_attendance_range(doc, method=None):
 def reverse_on_cancel(doc, method=None):
 	"""Take back exactly what this row gave, grants included."""
 	credit = flt(doc.get("custom_accrual_credit_days"))
-	if not credit:
-		return
+	if credit:
+		policy = _resolve_policy(doc)
+		if policy:
+			_apply_credit(doc, policy, -credit)
+		doc.db_set("custom_accrual_credit_days", 0, update_modified=False)
 
-	policy = _resolve_policy(doc)
-	if policy:
-		_apply_credit(doc, policy, -credit)
-	doc.db_set("custom_accrual_credit_days", 0, update_modified=False)
+	# Untick whether or not the row carried credit: a day that earned nothing was
+	# still judged, and a cancelled row must be judged again if it is ever
+	# resubmitted or its status is rewritten behind the ORM.
+	_mark_counted(doc, 0)
+
+
+def _mark_counted(doc, counted):
+	"""Record that the engine has judged this day - at any credit, zero included.
+
+	Why a flag of its own, next to custom_accrual_credit_days: that float is 0
+	both for a day never processed and for a day processed that earns nothing
+	(Absent, LWP, a day inside the Leave Type's waiting period). Those two are
+	not the same thing, and nothing could tell them apart, so every sync had to
+	re-walk the entire history to find out. The float stays the credit arithmetic
+	- the delta in accrue_on_submit is what makes a re-save safe - and this flag
+	is only ever the "seen it" marker Sync Counter filters on.
+
+	db_set, not self.field: the row is submitted, and the caller is a hook on a
+	document that is already saved.
+	"""
+	if cint(doc.get("custom_accrual_counted")) == cint(counted):
+		return
+	if not doc.get("name"):
+		# tasks.credit_non_working_days judges holidays through a synthetic
+		# frappe._dict with no row behind it. Those days have no Attendance to
+		# tick; their guard is the Employee watermark instead.
+		return
+	doc.db_set("custom_accrual_counted", cint(counted), update_modified=False)
 
 
 # ---------------------------------------------------------------------------

@@ -6,3 +6,4 @@
 # Patches added in this section will be executed after doctypes are migrated
 frontier_hr.patches.disable_esi_ewl_reports
 frontier_hr.patches.adopt_single_shift_on_deduction_policy
+frontier_hr.patches.mark_counted_accrual_attendance
