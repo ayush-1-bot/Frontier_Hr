@@ -37,7 +37,7 @@
   "column_break_reset",
   "carry_forward_counter",
   "sync_section",
-  "sync_upto_date",
+  "sync_from_date",
   "sync_employee",
   "column_break_sync",
   "last_synced_on",
@@ -245,17 +245,17 @@
    "label": "Manual Sync"
   },
   {
-   "fieldname": "sync_upto_date",
+   "description": "Sync Counter judges every day from this date onward, up to today, that is not yet ticked as counted. Re-running is safe: a day already counted is skipped by its tick, so a late biometric sync is picked up on the next run. Holidays and weekly offs follow the employee's own watermark, which only moves forward, so an earlier date here does not re-credit them.",
+   "fieldname": "sync_from_date",
    "fieldtype": "Date",
-   "label": "Sync Counter Up To",
-   "description": "Sync Counter judges every day on or before this date that is not yet ticked as counted. Re-running is safe: a day already counted is skipped by its tick, so a late biometric sync is picked up on the next run."
+   "label": "Sync Counter From"
   },
   {
+   "description": "Leave blank to sync every employee this policy matches.",
    "fieldname": "sync_employee",
    "fieldtype": "Link",
    "label": "Only This Employee",
-   "options": "Employee",
-   "description": "Leave blank to sync every employee this policy matches."
+   "options": "Employee"
   },
   {
    "fieldname": "column_break_sync",
@@ -276,7 +276,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-07 00:00:00.000000",
+ "modified": "2026-12-07 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Leave Accrual",
  "name": "Attendance Leave Accrual Policy",

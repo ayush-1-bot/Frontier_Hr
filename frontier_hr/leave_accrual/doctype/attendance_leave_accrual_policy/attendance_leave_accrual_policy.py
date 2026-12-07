@@ -78,7 +78,7 @@ class AttendanceLeaveAccrualPolicy(Document):
 
 	@frappe.whitelist(methods=["POST"])
 	def sync_counter(self) -> dict:
-		"""Judge every unjudged day up to `sync_upto_date` and credit the counter.
+		"""Judge every unjudged day from `sync_from_date` to today, crediting the counter.
 
 		POST, not GET: it writes, and a GET request is not committed.
 
@@ -92,7 +92,7 @@ class AttendanceLeaveAccrualPolicy(Document):
 		if "HR Manager" not in frappe.get_roles():
 			frappe.throw(_("Only HR Manager can sync the accrual counter."), frappe.PermissionError)
 
-		upto = sync._validate_upto(self)
+		since = sync._validate_from(self)
 		pending = sync.preview(self.name)
 
 		if pending["in_scope"] > sync.BACKGROUND_THRESHOLD:
@@ -106,7 +106,7 @@ class AttendanceLeaveAccrualPolicy(Document):
 				deduplicate=True,
 				policy_name=self.name,
 				employee=self.sync_employee,
-				upto=str(upto),
+				since=str(since),
 				requested_by=frappe.session.user,
 			)
 			# deduplicate=True returns None when a job with this id is already
@@ -120,7 +120,7 @@ class AttendanceLeaveAccrualPolicy(Document):
 				"in_scope": pending["in_scope"],
 			}
 
-		result = sync.run(self.name, employee=self.sync_employee, upto=upto)
+		result = sync.run(self.name, employee=self.sync_employee, since=since)
 		result["queued"] = False
 		return result
 

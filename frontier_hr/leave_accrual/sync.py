@@ -9,7 +9,7 @@ gaps HR has no way to close from the desk:
     submit hook had already run for that date
 
 `backfill.py` covers both from the command line. This module is the same work
-driven from the policy form: set "Sync Counter Up To" and press the button.
+driven from the policy form: set "Sync Counter From" and press the button.
 
 Nothing here decides what a day is worth. Every rule - the credit table, Count
 Holidays, Count Weekly Offs, Paid Leave Only, the threshold, the per-period cap,
@@ -47,8 +47,13 @@ BACKGROUND_THRESHOLD = 400
 COMMIT_BATCH = 200
 
 
-def _candidate_days(policy, employee=None, upto=None):
-	"""Submitted Attendance on or before `upto` that the engine has not judged.
+def _candidate_days(policy, employee=None, since=None):
+	"""Submitted Attendance from `since` to today that the engine has not judged.
+
+	`since` is a floor, not a ceiling: "Sync Counter From 1 Nov" means November
+	onward. Today is the ceiling, always -- a day that has not happened cannot
+	have been worked, and an Attendance row dated ahead would otherwise credit
+	the counter early.
 
 	Filtered as far as the database can: company, date, the counted flag and the
 	optional single employee. The policy's remaining scope - branch, department,
@@ -59,7 +64,7 @@ def _candidate_days(policy, employee=None, upto=None):
 	filters = {
 		"docstatus": 1,
 		"company": policy.company,
-		"attendance_date": ["<=", upto],
+		"attendance_date": ["between", [since, getdate(today())]],
 		"custom_accrual_counted": 0,
 	}
 	if employee:
@@ -79,9 +84,9 @@ def preview(policy_name: str) -> dict:
 	"""What a sync would do. Reads only; writes nothing."""
 	policy = frappe.get_doc(engine.POLICY_DOCTYPE, policy_name)
 	policy.check_permission("read")
-	upto = _validate_upto(policy)
+	since = _validate_from(policy)
 
-	rows = _candidate_days(policy, policy.sync_employee, upto)
+	rows = _candidate_days(policy, policy.sync_employee, since)
 
 	per_employee, in_scope, out_of_scope = {}, 0, 0
 	for row in rows:
@@ -98,7 +103,8 @@ def preview(policy_name: str) -> dict:
 		bucket["credit"] = flt(bucket["credit"] + credit, 3)
 
 	return {
-		"upto": str(upto),
+		"since": str(since),
+		"upto": str(getdate(today())),
 		"unjudged": len(rows),
 		"in_scope": in_scope,
 		"out_of_scope": out_of_scope,
@@ -108,21 +114,21 @@ def preview(policy_name: str) -> dict:
 	}
 
 
-def run(policy_name: str, employee: str | None = None, upto=None, commit: bool = False) -> dict:
-	"""Judge every unjudged day up to `upto`, then the non-working days.
+def run(policy_name: str, employee: str | None = None, since=None, commit: bool = False) -> dict:
+	"""Judge every unjudged day from `since` to today, then the non-working days.
 
 	`commit` is only ever True on the background path - see the module docstring
 	of frappe.db.commit usage: a request must not commit mid-way, or a later
 	failure leaves the counter advanced for some employees and not others.
 	"""
 	policy = frappe.get_doc(engine.POLICY_DOCTYPE, policy_name)
-	upto = getdate(upto) if upto else _validate_upto(policy)
+	since = getdate(since) if since else _validate_from(policy)
 	employee = employee or policy.sync_employee
 
-	counted, skipped, failed = _sync_attendance(policy, employee, upto, commit)
-	non_working = _sync_non_working_days(policy, employee, upto)
+	counted, skipped, failed = _sync_attendance(policy, employee, since, commit)
+	non_working = _sync_non_working_days(policy, employee)
 
-	summary = _format_summary(upto, counted, skipped, failed, non_working)
+	summary = _format_summary(since, counted, skipped, failed, non_working)
 	policy.db_set("last_synced_on", now(), update_modified=False)
 	policy.db_set("last_sync_summary", summary, update_modified=False)
 
@@ -135,10 +141,10 @@ def run(policy_name: str, employee: str | None = None, upto=None, commit: bool =
 	}
 
 
-def _sync_attendance(policy, employee, upto, commit):
+def _sync_attendance(policy, employee, since, commit):
 	counted = skipped = failed = 0
 
-	for index, row in enumerate(_candidate_days(policy, employee, upto), start=1):
+	for index, row in enumerate(_candidate_days(policy, employee, since), start=1):
 		# A savepoint per day: one bad row - a missing allocation, a Leave Type
 		# deleted under it - must not discard the days already judged in this
 		# batch. A bare rollback() here would do exactly that.
@@ -169,8 +175,14 @@ def _sync_attendance(policy, employee, upto, commit):
 	return counted, skipped, failed
 
 
-def _sync_non_working_days(policy, employee, upto):
+def _sync_non_working_days(policy, employee):
 	"""Credit holidays and weekly offs, if this policy counts them.
+
+	Always walked to today, never to the Sync Counter From date. The walk starts
+	at the employee's own watermark and that watermark only moves forward, so a
+	from-date earlier than it credits nothing extra -- there is no row to tick on
+	a holiday, so re-crediting one cannot be made safe. Said plainly in the
+	summary rather than left to be discovered.
 
 	Both switches live on the policy, so a site that counts public holidays but
 	not Sundays gets exactly that - the decision is read inside
@@ -183,15 +195,15 @@ def _sync_non_working_days(policy, employee, upto):
 	from frontier_hr.leave_accrual import tasks
 
 	try:
-		return tasks.credit_non_working_days(date_str=str(upto), employee=employee)
+		return tasks.credit_non_working_days(date_str=str(getdate(today())), employee=employee)
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), f"Leave Accrual Sync: non-working days ({policy.name})")
 		return None
 
 
-def _format_summary(upto, counted, skipped, failed, non_working):
+def _format_summary(since, counted, skipped, failed, non_working):
 	lines = [
-		f"Up to {upto}",
+		f"From {since} to {getdate(today())}",
 		f"Counted: {counted}",
 		f"Skipped (another policy owns the day): {skipped}",
 	]
@@ -206,22 +218,22 @@ def _format_summary(upto, counted, skipped, failed, non_working):
 	return "\n".join(lines)
 
 
-def _validate_upto(policy):
-	if not policy.sync_upto_date:
-		frappe.throw(_("Set {0} first.").format(frappe.bold(_("Sync Counter Up To"))))
+def _validate_from(policy):
+	if not policy.sync_from_date:
+		frappe.throw(_("Set {0} first.").format(frappe.bold(_("Sync Counter From"))))
 
-	upto = getdate(policy.sync_upto_date)
-	if upto > getdate(today()):
-		# A future date would credit days that have not happened, and would push
-		# the non-working-day watermark past them so they are never revisited.
-		frappe.throw(_("{0} cannot be in the future.").format(frappe.bold(_("Sync Counter Up To"))))
-	return upto
+	since = getdate(policy.sync_from_date)
+	if since > getdate(today()):
+		# Nothing can be earned after today, so a future floor selects no days at
+		# all. Refused rather than reported as a sync that counted nothing.
+		frappe.throw(_("{0} cannot be in the future.").format(frappe.bold(_("Sync Counter From"))))
+	return since
 
 
-def run_in_background(policy_name: str, employee: str | None, upto: str, requested_by: str):
+def run_in_background(policy_name: str, employee: str | None, since: str, requested_by: str):
 	"""Worker entry point. Commits in batches and pings the requester."""
 	try:
-		result = run(policy_name, employee=employee, upto=upto, commit=True)
+		result = run(policy_name, employee=employee, since=since, commit=True)
 		frappe.publish_realtime(
 			"accrual_sync_done",
 			{

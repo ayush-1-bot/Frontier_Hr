@@ -11,9 +11,9 @@ frappe.ui.form.on("Attendance Leave Accrual Policy", {
 });
 
 function scan(frm) {
-	if (!frm.doc.sync_upto_date) {
-		frm.scroll_to_field("sync_upto_date");
-		frappe.throw(__("Set {0} first.", [__("Sync Counter Up To").bold()]));
+	if (!frm.doc.sync_from_date) {
+		frm.scroll_to_field("sync_from_date");
+		frappe.throw(__("Set {0} first.", [__("Sync Counter From").bold()]));
 	}
 	if (!frm.doc.enabled) {
 		frm.scroll_to_field("enabled");
@@ -40,11 +40,11 @@ function show_preview(frm, data) {
 			indicator: "blue",
 			message: data.unjudged
 				? __(
-						"{0} uncounted day(s) up to {1}, but none of them fall under this policy's scope.",
-						[data.unjudged, frappe.datetime.str_to_user(data.upto)]
+						"{0} uncounted day(s) from {1} onward, but none of them fall under this policy's scope.",
+						[data.unjudged, frappe.datetime.str_to_user(data.since)]
 				  )
-				: __("Every day up to {0} has already been counted.", [
-						frappe.datetime.str_to_user(data.upto),
+				: __("Every day from {0} onward has already been counted.", [
+						frappe.datetime.str_to_user(data.since),
 				  ]),
 		});
 		return;
@@ -81,7 +81,7 @@ function show_preview(frm, data) {
 	}
 
 	const dialog = new frappe.ui.Dialog({
-		title: __("Sync Counter — up to {0}", [frappe.datetime.str_to_user(data.upto)]),
+		title: __("Sync Counter — from {0}", [frappe.datetime.str_to_user(data.since)]),
 		size: "large",
 		fields: [{ fieldtype: "HTML", fieldname: "preview" }],
 		primary_action_label: data.background ? __("Run in Background") : __("Apply"),
