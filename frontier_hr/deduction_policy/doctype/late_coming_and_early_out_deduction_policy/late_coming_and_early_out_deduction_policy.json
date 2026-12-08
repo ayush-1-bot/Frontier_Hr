@@ -126,7 +126,7 @@
   },
   {
    "default": "0",
-   "description": "Superseded. Grace minutes are read from the Shift Type (Enable Late Entry Marking / Late Entry Grace Period and the Early Exit pair), so one shift means the same tolerance under every policy. This policy still decides how many such days a period forgives -- see Allowed Times below. Kept read-only so existing policies do not silently lose their old value.",
+   "description": "Not used. Grace minutes come from the Shift Type.",
    "fieldname": "late_grace_minutes",
    "fieldtype": "Int",
    "label": "Late Coming Grace (Minutes)",
@@ -139,7 +139,7 @@
   },
   {
    "default": "0",
-   "description": "Superseded. Grace minutes are read from the Shift Type (Enable Late Entry Marking / Late Entry Grace Period and the Early Exit pair), so one shift means the same tolerance under every policy. This policy still decides how many such days a period forgives -- see Allowed Times below. Kept read-only so existing policies do not silently lose their old value.",
+   "description": "Not used. Grace minutes come from the Shift Type.",
    "fieldname": "early_grace_minutes",
    "fieldtype": "Int",
    "label": "Early Out Grace (Minutes)",
@@ -173,7 +173,7 @@
   },
   {
    "default": "0",
-   "description": "Days per period a late arrival inside the Shift Type's grace is forgiven -- 2 means two such days, 30 means thirty. Once used up the grace stops and even 1 minute is deducted. Days beyond the grace are deducted at once and use none. 0 = never runs out.",
+   "description": "Late days inside the grace forgiven per period. After that even 1 minute is deducted. 0 = unlimited.",
    "fieldname": "allowed_late_count",
    "fieldtype": "Int",
    "label": "Allowed Late Times (Within Grace)",
@@ -182,7 +182,7 @@
   {
    "default": "0",
    "depends_on": "eval:!doc.count_together",
-   "description": "Same, for early outs. 0 = never runs out.",
+   "description": "Same for early outs. 0 = unlimited.",
    "fieldname": "allowed_early_count",
    "fieldtype": "Int",
    "label": "Allowed Early Out Times (Within Grace)",
@@ -226,7 +226,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 10:00:00.000000",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Deduction Policy",
  "name": "Late Coming and Early Out Deduction Policy",
