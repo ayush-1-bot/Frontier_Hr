@@ -98,6 +98,11 @@ SHIFT_FIELDS = [
     "custom_apply_ot_buffers", "custom_cap_base_at_shift_hours",
     "custom_pay_hours_when_absent", "custom_lunch_start", "custom_lunch_end",
     "determine_check_in_and_check_out",
+    # Grace lives on the Shift Type: the tolerance belongs to the working
+    # pattern, not to the deduction policy, which only says for how many days
+    # it holds. Read here so every consumer sees one source.
+    "enable_late_entry_marking", "late_entry_grace_period",
+    "enable_early_exit_marking", "early_exit_grace_period",
 ]
 
 # hrms pairs the day's punches one of two ways, and the two disagree on data

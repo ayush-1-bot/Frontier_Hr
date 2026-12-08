@@ -75,8 +75,8 @@ def apply_deduction(doc, method=None):
 	doc.custom_late_coming_raw_minutes = late_raw
 	doc.custom_early_out_raw_minutes = early_raw
 
-	late = max(late_raw - _grace_for(doc, policy, "late", late_raw), 0)
-	early = max(early_raw - _grace_for(doc, policy, "early", early_raw), 0)
+	late = max(late_raw - _grace_for(doc, shift, policy, "late", late_raw), 0)
+	early = max(early_raw - _grace_for(doc, shift, policy, "early", early_raw), 0)
 	doc.custom_late_coming_minutes = late
 	doc.custom_early_out_minutes = early
 	if not (late or early):
@@ -365,13 +365,30 @@ def _less_short_leave(doc, shift, late, early):
 	return max(late - int(excused_late), 0), max(early - int(excused_early), 0)
 
 
+def _shift_grace(shift, kind):
+	"""Grace minutes this shift allows, or 0 when its marking switch is off.
+
+	The number lives on the Shift Type, beside the clock it forgives, so one
+	shift cannot mean 10 minutes under one policy and 15 under another. The
+	policy keeps only the count -- how many such days a period forgives, see
+	_grace_for. The enable switch is honoured because that is what it means on
+	the Shift Type in hrms: grace with marking off is not a tolerance, it is a
+	number nobody asked to apply.
+	"""
+	if not shift:
+		return 0
+	if kind == "late":
+		return cint(shift.late_entry_grace_period) if cint(shift.enable_late_entry_marking) else 0
+	return cint(shift.early_exit_grace_period) if cint(shift.enable_early_exit_marking) else 0
+
+
 def _late_minutes(doc, shift, policy, grace=None):
 	if not doc.get("in_time"):
 		return 0
 	start, _end = _shift_window(doc, shift)
 	late = (get_datetime(doc.in_time) - start).total_seconds() / 60.0
 	if grace is None:
-		grace = cint(policy.late_grace_minutes)
+		grace = _shift_grace(shift, "late")
 	return max(int(late - grace), 0)
 
 
@@ -381,7 +398,7 @@ def _early_minutes(doc, shift, policy, grace=None):
 	_start, end = _shift_window(doc, shift)
 	early = (end - get_datetime(doc.out_time)).total_seconds() / 60.0
 	if grace is None:
-		grace = cint(policy.early_grace_minutes)
+		grace = _shift_grace(shift, "early")
 	return max(int(early - grace), 0)
 
 
@@ -414,14 +431,14 @@ def _period_range(doc, policy):
 	return get_first_day(date), get_last_day(date)
 
 
-def _grace_for(doc, policy, kind, raw_minutes):
+def _grace_for(doc, shift, policy, kind, raw_minutes):
 	"""Grace this day gets: the full amount while allowed times remain, else 0 —
 	which is what makes even one minute count once they run out.
 
 	A day beyond the grace keeps it regardless; withdrawing it there would
 	punish one big lateness for someone else's small ones.
 	"""
-	grace = cint(policy.late_grace_minutes if kind == "late" else policy.early_grace_minutes)
+	grace = _shift_grace(shift, kind)
 	if not grace or raw_minutes <= 0:
 		return grace
 

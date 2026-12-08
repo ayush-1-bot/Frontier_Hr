@@ -122,15 +122,16 @@
   {
    "fieldname": "grace_section",
    "fieldtype": "Section Break",
-   "label": "Grace Time"
+   "label": "Grace Time (set on the Shift Type)"
   },
   {
    "default": "0",
-   "description": "Late minutes not counted, while allowed times remain.",
+   "description": "Superseded. Grace minutes are read from the Shift Type (Enable Late Entry Marking / Late Entry Grace Period and the Early Exit pair), so one shift means the same tolerance under every policy. This policy still decides how many such days a period forgives -- see Allowed Times below. Kept read-only so existing policies do not silently lose their old value.",
    "fieldname": "late_grace_minutes",
    "fieldtype": "Int",
    "label": "Late Coming Grace (Minutes)",
-   "non_negative": 1
+   "non_negative": 1,
+   "read_only": 1
   },
   {
    "fieldname": "column_break_grace",
@@ -138,11 +139,12 @@
   },
   {
    "default": "0",
-   "description": "Early minutes not counted, while allowed times remain.",
+   "description": "Superseded. Grace minutes are read from the Shift Type (Enable Late Entry Marking / Late Entry Grace Period and the Early Exit pair), so one shift means the same tolerance under every policy. This policy still decides how many such days a period forgives -- see Allowed Times below. Kept read-only so existing policies do not silently lose their old value.",
    "fieldname": "early_grace_minutes",
    "fieldtype": "Int",
    "label": "Early Out Grace (Minutes)",
-   "non_negative": 1
+   "non_negative": 1,
+   "read_only": 1
   },
   {
    "fieldname": "allowance_section",
@@ -171,7 +173,7 @@
   },
   {
    "default": "0",
-   "description": "Times per period a late arrival inside the grace is forgiven. Once used up, the grace stops and even 1 minute is deducted. Days beyond the grace are deducted at once and use none. 0 = never runs out.",
+   "description": "Days per period a late arrival inside the Shift Type's grace is forgiven -- 2 means two such days, 30 means thirty. Once used up the grace stops and even 1 minute is deducted. Days beyond the grace are deducted at once and use none. 0 = never runs out.",
    "fieldname": "allowed_late_count",
    "fieldtype": "Int",
    "label": "Allowed Late Times (Within Grace)",
@@ -224,7 +226,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-29 13:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Deduction Policy",
  "name": "Late Coming and Early Out Deduction Policy",
