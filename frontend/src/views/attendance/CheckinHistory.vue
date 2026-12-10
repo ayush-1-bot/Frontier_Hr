@@ -17,6 +17,30 @@
 			</ion-refresher>
 
 			<div class="flex flex-col items-center mb-7 p-4 w-full sm:w-96">
+				<div class="w-full bg-white rounded p-3 mb-4 flex flex-col gap-2">
+					<div class="flex flex-row items-center gap-2">
+						<label class="text-xs font-medium text-gray-500 w-10 shrink-0">{{ __("From") }}</label>
+						<input
+							type="date"
+							class="grow text-sm rounded border-gray-300 text-gray-800 focus:border-gray-500 focus:ring-0"
+							:max="toDate || undefined"
+							v-model="fromDate"
+						/>
+					</div>
+					<div class="flex flex-row items-center gap-2">
+						<label class="text-xs font-medium text-gray-500 w-10 shrink-0">{{ __("To") }}</label>
+						<input
+							type="date"
+							class="grow text-sm rounded border-gray-300 text-gray-800 focus:border-gray-500 focus:ring-0"
+							:min="fromDate || undefined"
+							v-model="toDate"
+						/>
+					</div>
+					<Button v-if="fromDate || toDate" variant="ghost" class="self-end !px-2" @click="clearDates">
+						<span class="text-xs text-gray-600">{{ __("Clear") }}</span>
+					</Button>
+				</div>
+
 				<div class="w-full" v-if="days.length">
 					<div v-for="day in days" :key="day.date" class="mb-4">
 						<div class="flex flex-row items-baseline justify-between mb-1.5 px-1">
@@ -65,7 +89,7 @@
 				</div>
 
 				<div v-else class="text-base text-gray-500 mt-10">
-					{{ __("No check-ins yet") }}
+					{{ fromDate || toDate ? __("No check-ins in this range") : __("No check-ins yet") }}
 				</div>
 			</div>
 		</ion-content>
@@ -81,7 +105,7 @@
 // employee who punches on a biometric device no way in at all. This screen is
 // ours, routed from a quick link, and reads every check-in whatever wrote it:
 // the app, a device, the Desk or an import. See ../../../VENDORING.md.
-import { computed, inject } from "vue"
+import { computed, inject, ref, watch } from "vue"
 import { useRouter } from "vue-router"
 import { IonPage, IonHeader, IonContent, IonRefresher, IonRefresherContent } from "@ionic/vue"
 import { Button, FeatherIcon, LoadingIndicator, createListResource } from "frappe-ui"
@@ -92,6 +116,19 @@ const router = useRouter()
 const employee = inject("$employee")
 const dayjs = inject("$dayjs")
 const __ = inject("$translate")
+
+const fromDate = ref("")
+const toDate = ref("")
+
+// `time` is a Datetime, so a plain `<=` on the end date would stop at midnight
+// and drop that day's punches. Frappe's `between` widens a bare date to the
+// whole day at both ends, which is what a person picking "to 10 Dec" means.
+const dateFilter = computed(() => {
+	if (fromDate.value && toDate.value) return ["between", [fromDate.value, toDate.value]]
+	if (fromDate.value) return [">=", fromDate.value]
+	if (toDate.value) return ["<=", `${toDate.value} 23:59:59`]
+	return null
+})
 
 const checkins = createListResource({
 	doctype: "Employee Checkin",
@@ -119,6 +156,23 @@ const days = computed(() => {
 	}
 	return grouped
 })
+
+// Back to the first page on every change: page 2 of the old range has nothing
+// to do with page 1 of the new one, and `next()` would concatenate the two.
+watch(dateFilter, (filter) => {
+	checkins.update({
+		start: 0,
+		filters: filter
+			? { employee: employee.data.name, time: filter }
+			: { employee: employee.data.name },
+	})
+	checkins.reload()
+})
+
+const clearDates = () => {
+	fromDate.value = ""
+	toDate.value = ""
+}
 
 const refresh = (event) => {
 	checkins.reload().finally(() => event.target.complete())
