@@ -176,6 +176,7 @@ array or object from `src/myhrms/`, and the feature is added there:
 | `src/router/index.js` | `...extraRoutes` | `src/myhrms/app.js` |
 | `src/components/RequestPanel.vue` | `...extraMyRequestItems()` | `src/myhrms/requests.js` |
 | `src/components/RequestList.vue` | `...extraRequestFields` | `src/myhrms/requests.js` |
+| `src/components/ListView.vue` | `listOrderBy[doctype]` | `src/myhrms/lists.js` |
 
 Each spread sits at the **top** of its array or object, and each import at the
 top of its block. Upstream appends; we prepend; a release therefore lands with
@@ -201,9 +202,18 @@ what `bench build --app frontier_hr` calls.
 | `src/router/index.js` | 2 | history base `/myhrms`, `...extraRoutes` |
 | `src/components/RequestPanel.vue` | 4 | our rows mixed into `myRequests`, each carrying its own list item so `updateRequestDetails` needs no change |
 | `src/components/RequestList.vue` | 2 | `...extraRequestFields` in `fieldsMap` |
+| `src/components/ListView.vue` | 8 | `listOrderBy` applied over `order_by`, so a punch history sorts by the punch |
 | `src/views/Home.vue` | 2 | `...extraQuickLinks(__)` |
 | `src/components/FormField.vue` | 13 | a branch for the Time fieldtype |
 | `src/views/Login.vue`, `src/components/BaseLayout.vue`, `src/components/InstallPrompt.vue` | 4 | the name shown to the user |
+
+`ListView.vue` sorts every list by `modified`. For a punch history that is
+wrong: `modified` is when the row was written, so a biometric sync or a
+back-dated correction jumps to the top, and an import that ran before the last
+50 app check-ins sinks off the first page and reads to the employee as a punch
+that never arrived. `listOrderBy` is applied **after** upstream's object
+literal rather than inside it, so that line stays byte-identical and a release
+that touches it merges on its own.
 
 Everything else is new and ours: `src/myhrms/`, `vite.config.myhrms.js`,
 `src/views/leave/ShortLeaveRequestForm.vue`,

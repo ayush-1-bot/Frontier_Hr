@@ -130,6 +130,10 @@
 </template>
 
 <script setup>
+// MyHRMS, kept first in the block: upstream grows this list downward, so an
+// import of ours at the top lands with upstream context below it and merges.
+import { listOrderBy } from "@/myhrms/lists"
+
 import { useRouter } from "vue-router"
 import { inject, ref, markRaw, watch, computed, reactive, onMounted } from "vue"
 import {
@@ -223,6 +227,12 @@ const listOptions = ref({
 	order_by: `\`tab${props.doctype}\`.modified desc`,
 	page_length: 50,
 })
+
+// MyHRMS: sort by the event, not by when the row was written -- see
+// src/myhrms/lists.js. Written over the object rather than into it so upstream's
+// own `order_by` line above stays byte-identical and cannot conflict.
+if (listOrderBy[props.doctype])
+	listOptions.value.order_by = `\`tab${props.doctype}\`.${listOrderBy[props.doctype]}`
 
 // computed properties
 const isTeamRequest = computed(() => {
