@@ -23,7 +23,7 @@
 						<input
 							type="date"
 							class="grow text-sm rounded border-gray-300 text-gray-800 focus:border-gray-500 focus:ring-0"
-							:max="toDate || undefined"
+							:max="toDate || today"
 							v-model="fromDate"
 						/>
 					</div>
@@ -33,12 +33,18 @@
 							type="date"
 							class="grow text-sm rounded border-gray-300 text-gray-800 focus:border-gray-500 focus:ring-0"
 							:min="fromDate || undefined"
+							:max="today"
 							v-model="toDate"
 						/>
 					</div>
-					<Button v-if="fromDate || toDate" variant="ghost" class="self-end !px-2" @click="clearDates">
-						<span class="text-xs text-gray-600">{{ __("Clear") }}</span>
-					</Button>
+					<div class="flex flex-row justify-end gap-1">
+						<Button v-if="!isThisMonth" variant="ghost" class="!px-2" @click="setThisMonth">
+							<span class="text-xs text-gray-600">{{ __("This Month") }}</span>
+						</Button>
+						<Button v-if="fromDate || toDate" variant="ghost" class="!px-2" @click="clearDates">
+							<span class="text-xs text-gray-600">{{ __("Show All") }}</span>
+						</Button>
+					</div>
 				</div>
 
 				<div class="w-full" v-if="days.length">
@@ -117,8 +123,17 @@ const employee = inject("$employee")
 const dayjs = inject("$dayjs")
 const __ = inject("$translate")
 
-const fromDate = ref("")
-const toDate = ref("")
+// The month being worked is what an employee opens this screen to check, so it
+// is what the screen starts on. "Show All" drops the range; "This Month" puts
+// it back. Today is the ceiling on both inputs -- a punch cannot be in the
+// future, and a range that ends there would only ever return the same rows.
+const today = dayjs().format("YYYY-MM-DD")
+const monthStart = dayjs().startOf("month").format("YYYY-MM-DD")
+
+const fromDate = ref(monthStart)
+const toDate = ref(today)
+
+const isThisMonth = computed(() => fromDate.value === monthStart && toDate.value === today)
 
 // `time` is a Datetime, so a plain `<=` on the end date would stop at midnight
 // and drop that day's punches. Frappe's `between` widens a bare date to the
@@ -130,10 +145,17 @@ const dateFilter = computed(() => {
 	return null
 })
 
+const listFilters = computed(() =>
+	dateFilter.value
+		? { employee: employee.data.name, time: dateFilter.value }
+		: { employee: employee.data.name }
+)
+
 const checkins = createListResource({
 	doctype: "Employee Checkin",
 	fields: ["name", "log_type", "time", "shift"],
-	filters: { employee: employee.data.name },
+	// The screen opens on this month, so the first fetch carries that range too.
+	filters: listFilters.value,
 	// By the punch, not by `modified`: a device sync or a back-dated fix is
 	// written today and would otherwise sit above a punch from this morning.
 	orderBy: "time desc",
@@ -159,19 +181,19 @@ const days = computed(() => {
 
 // Back to the first page on every change: page 2 of the old range has nothing
 // to do with page 1 of the new one, and `next()` would concatenate the two.
-watch(dateFilter, (filter) => {
-	checkins.update({
-		start: 0,
-		filters: filter
-			? { employee: employee.data.name, time: filter }
-			: { employee: employee.data.name },
-	})
+watch(listFilters, (filters) => {
+	checkins.update({ start: 0, filters })
 	checkins.reload()
 })
 
 const clearDates = () => {
 	fromDate.value = ""
 	toDate.value = ""
+}
+
+const setThisMonth = () => {
+	fromDate.value = monthStart
+	toDate.value = today
 }
 
 const refresh = (event) => {
