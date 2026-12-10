@@ -217,7 +217,15 @@ that touches it merges on its own.
 
 Everything else is new and ours: `src/myhrms/`, `vite.config.myhrms.js`,
 `src/views/leave/ShortLeaveRequestForm.vue`,
-`src/components/ShortLeaveRequestItem.vue`, `src/data/shortLeave.js`.
+`src/components/ShortLeaveRequestItem.vue`, `src/data/shortLeave.js`,
+`src/views/attendance/CheckinHistory.vue`.
+
+`CheckinHistory.vue` is a screen of ours because upstream's own check-in list
+has one way in: the "View List" link inside `CheckInPanel`, which the panel
+hides when Employee Checkin from the mobile app is switched off. A site that
+punches on a biometric device switches it off, and its employees then have no
+way to see their punches at all. Ours is reached from a quick link, groups the
+punches under the day they happened, and reads them whatever wrote them.
 
 `FormField.vue` is the one upstream file we add a field branch to. hrms left
 `<!-- Time -->` with nothing under it, so a Time field drew its label and no

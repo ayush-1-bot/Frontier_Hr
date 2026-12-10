@@ -1,0 +1,126 @@
+<template>
+	<ion-page>
+		<ion-header class="ion-no-border">
+			<div class="w-full sm:w-96">
+				<div class="flex flex-row bg-white shadow-sm py-4 px-3 items-center border-b">
+					<Button variant="ghost" class="!px-1 me-1 hover:bg-white" @click="router.back()">
+						<FeatherIcon name="chevron-left" class="h-5 w-5" />
+					</Button>
+					<h2 class="text-xl font-semibold text-gray-900">{{ __("Check-in History") }}</h2>
+				</div>
+			</div>
+		</ion-header>
+
+		<ion-content>
+			<ion-refresher slot="fixed" @ionRefresh="refresh($event)">
+				<ion-refresher-content></ion-refresher-content>
+			</ion-refresher>
+
+			<div class="flex flex-col items-center mb-7 p-4 w-full sm:w-96">
+				<div class="w-full" v-if="days.length">
+					<div v-for="day in days" :key="day.date" class="mb-4">
+						<div class="flex flex-row items-baseline justify-between mb-1.5 px-1">
+							<div class="text-sm font-semibold text-gray-800">{{ day.heading }}</div>
+							<div class="text-xs font-normal text-gray-500">
+								{{ __("{0} punches", [day.logs.length]) }}
+							</div>
+						</div>
+
+						<div class="flex flex-col bg-white rounded">
+							<div
+								class="flex flex-row items-center gap-3 p-3.5 border-b last:border-b-0"
+								v-for="log in day.logs"
+								:key="log.name"
+							>
+								<FeatherIcon
+									:name="log.log_type === 'OUT' ? 'arrow-left-circle' : 'arrow-right-circle'"
+									class="h-5 w-5 shrink-0"
+									:class="log.log_type === 'OUT' ? 'text-amber-600' : 'text-green-600'"
+								/>
+								<div class="flex flex-col items-start gap-1 grow">
+									<div class="text-base font-normal text-gray-800">
+										{{ dayjs(log.time).format("hh:mm a") }}
+									</div>
+									<div class="text-xs font-normal text-gray-500">
+										{{ log.log_type === "OUT" ? __("Check Out") : __("Check In") }}
+										<span v-if="log.shift"> &middot; {{ log.shift }}</span>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<Button
+						v-if="checkins.hasNextPage"
+						class="w-full py-5 mt-1"
+						:loading="checkins.list.loading"
+						@click="checkins.next()"
+					>
+						{{ __("Load More") }}
+					</Button>
+				</div>
+
+				<div v-else-if="checkins.list.loading" class="mt-10">
+					<LoadingIndicator class="w-6 h-6 text-gray-800" />
+				</div>
+
+				<div v-else class="text-base text-gray-500 mt-10">
+					{{ __("No check-ins yet") }}
+				</div>
+			</div>
+		</ion-content>
+	</ion-page>
+</template>
+
+<script setup>
+// MyHRMS: the punch history, grouped by the day it happened.
+//
+// Upstream's EmployeeCheckinList is one flat run of rows, reachable only
+// through the "View List" link inside CheckInPanel -- which the panel hides
+// when Employee Checkin from the mobile app is switched off, leaving an
+// employee who punches on a biometric device no way in at all. This screen is
+// ours, routed from a quick link, and reads every check-in whatever wrote it:
+// the app, a device, the Desk or an import. See ../../../VENDORING.md.
+import { computed, inject } from "vue"
+import { useRouter } from "vue-router"
+import { IonPage, IonHeader, IonContent, IonRefresher, IonRefresherContent } from "@ionic/vue"
+import { Button, FeatherIcon, LoadingIndicator, createListResource } from "frappe-ui"
+
+const PAGE_SIZE = 100
+
+const router = useRouter()
+const employee = inject("$employee")
+const dayjs = inject("$dayjs")
+const __ = inject("$translate")
+
+const checkins = createListResource({
+	doctype: "Employee Checkin",
+	fields: ["name", "log_type", "time", "shift"],
+	filters: { employee: employee.data.name },
+	// By the punch, not by `modified`: a device sync or a back-dated fix is
+	// written today and would otherwise sit above a punch from this morning.
+	orderBy: "time desc",
+	pageLength: PAGE_SIZE,
+	auto: true,
+})
+
+// A short day heading, and the full date once the year is not this one.
+const headingFor = (date) =>
+	date.isSame(dayjs(), "year") ? date.format("ddd, D MMM") : date.format("ddd, D MMM YYYY")
+
+const days = computed(() => {
+	const grouped = []
+	for (const log of checkins.data || []) {
+		const date = dayjs(log.time)
+		const key = date.format("YYYY-MM-DD")
+		const last = grouped[grouped.length - 1]
+		if (last?.date === key) last.logs.push(log)
+		else grouped.push({ date: key, heading: headingFor(date), logs: [log] })
+	}
+	return grouped
+})
+
+const refresh = (event) => {
+	checkins.reload().finally(() => event.target.complete())
+}
+</script>

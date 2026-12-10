@@ -6,11 +6,17 @@
 // See ../../VENDORING.md.
 import { markRaw } from "vue"
 
+import AttendanceIcon from "@/components/icons/AttendanceIcon.vue"
 import LeaveIcon from "@/components/icons/LeaveIcon.vue"
 
 // Home.vue: `...extraQuickLinks(__)`. The translate function is injected into
 // the component, so it is passed in rather than imported.
 export const extraQuickLinks = (__) => [
+	{
+		icon: markRaw(AttendanceIcon),
+		title: __("View Check-ins"),
+		route: "CheckinHistoryView",
+	},
 	{
 		icon: markRaw(LeaveIcon),
 		title: __("Request Short Leave"),
@@ -20,6 +26,11 @@ export const extraQuickLinks = (__) => [
 
 // router/index.js: `...extraRoutes`
 export const extraRoutes = [
+	{
+		name: "CheckinHistoryView",
+		path: "/checkin-history",
+		component: () => import("@/views/attendance/CheckinHistory.vue"),
+	},
 	{
 		name: "ShortLeaveRequestFormView",
 		path: "/short-leave-requests/new",
