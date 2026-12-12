@@ -3,11 +3,13 @@ name: CI
 on:
   push:
     branches:
-      - HEAD
+      - main
+      - develop
   pull_request:
+  workflow_dispatch:
 
 concurrency:
-  group: HEAD-frontier_hr-${{ github.event.number }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
