@@ -434,13 +434,15 @@ def _period_range(doc, policy):
 def _grace_for(doc, shift, policy, kind, raw_minutes):
 	"""Grace this day gets: the full amount while allowed times remain, else 0 —
 	which is what makes even one minute count once they run out.
-
-	A day beyond the grace keeps it regardless; withdrawing it there would
-	punish one big lateness for someone else's small ones.
 	"""
 	grace = _shift_grace(shift, kind)
 	if not grace or raw_minutes <= 0:
 		return grace
+
+	if raw_minutes > grace:
+		# Past the grace the whole lateness is charged, unless the policy says the
+		# grace still comes off. Either way the day uses no allowed time up.
+		return grace if cint(policy.apply_grace_beyond_limit) else 0
 
 	allowed = cint(
 		policy.allowed_late_count
@@ -449,8 +451,6 @@ def _grace_for(doc, shift, policy, kind, raw_minutes):
 	)
 	if allowed <= 0:
 		return grace  # 0 = never runs out
-	if raw_minutes > grace:
-		return grace  # beyond the grace: charged today, uses no time up
 
 	return grace if _grace_used(doc, policy, kind) < allowed else 0
 

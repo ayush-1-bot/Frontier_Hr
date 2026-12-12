@@ -24,6 +24,7 @@
   "late_grace_minutes",
   "column_break_grace",
   "early_grace_minutes",
+  "apply_grace_beyond_limit",
   "allowance_section",
   "allowance_period",
   "count_together",
@@ -147,6 +148,13 @@
    "read_only": 1
   },
   {
+   "default": "0",
+   "description": "Off: crossing the grace charges the whole lateness. On: the grace minutes still come off.",
+   "fieldname": "apply_grace_beyond_limit",
+   "fieldtype": "Check",
+   "label": "Subtract Grace After the Limit"
+  },
+  {
    "fieldname": "allowance_section",
    "fieldtype": "Section Break",
    "label": "Allowed Times (Grace Usage)"
@@ -226,7 +234,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 12:00:00.000000",
+ "modified": "2026-12-12 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Deduction Policy",
  "name": "Late Coming and Early Out Deduction Policy",
