@@ -8,15 +8,23 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
-from frontier_hr.policy_scope import dedupe_shifts, fold_legacy_shift
-
 
 class LateComingandEarlyOutDeductionPolicy(Document):
 	def validate(self):
-		fold_legacy_shift(self)
-		dedupe_shifts(self)
+		self.adopt_superseded_shift()
 		self.validate_slabs()
 		self.validate_priority()
+
+	def adopt_superseded_shift(self):
+		"""Carry the first row of the old multi-shift table into the Link.
+
+		This policy pins one shift again. A policy saved before that still has
+		its table, so the first row becomes the Link and the rest are left in
+		place rather than deleted -- a second policy is how you cover them.
+		"""
+		if self.shift_type or not self.get("shift_types"):
+			return
+		self.shift_type = self.shift_types[0].shift_type
 
 	def validate_slabs(self):
 		"""Reject overlapping or reversed ranges: they would make the deduction
