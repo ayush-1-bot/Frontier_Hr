@@ -99,19 +99,18 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Replaced by Shift Types. Folded into it on the next save.",
+   "description": "Leave empty to apply to every shift.",
    "fieldname": "shift_type",
    "fieldtype": "Link",
-   "hidden": 1,
-   "label": "Shift Type (Deprecated)",
-   "options": "Shift Type",
-   "read_only": 1
+   "label": "Shift Type",
+   "options": "Shift Type"
   },
   {
-   "description": "Shifts this policy applies to. Leave empty for every shift.",
+   "description": "Superseded by Shift Type above. Kept so no policy loses what it was set up with.",
    "fieldname": "shift_types",
    "fieldtype": "Table MultiSelect",
-   "label": "Shift Types",
+   "hidden": 1,
+   "label": "Shift Types (Superseded)",
    "options": "Attendance Policy Shift"
   },
   {
@@ -234,7 +233,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-12 10:00:00.000000",
+ "modified": "2026-12-12 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Deduction Policy",
  "name": "Late Coming and Early Out Deduction Policy",

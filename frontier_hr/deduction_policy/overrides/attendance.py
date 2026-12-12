@@ -21,7 +21,6 @@ from frappe import _
 from frappe.utils import add_days, cint, flt, get_datetime, get_first_day, get_last_day, getdate
 from datetime import timedelta
 
-from frontier_hr.policy_scope import pinned_shifts
 from frontier_hr.overtime_extension.overrides.attendance import (
 	apply_buffer_logic,
 	_get_shift_settings,
@@ -305,19 +304,11 @@ def _resolve_policy(doc, shift):
 		"employee_grade": employee.get("grade"),
 	}
 
-	# One query for the whole candidate set; an empty table means every shift.
-	pinned = pinned_shifts(POLICY_DOCTYPE, [row.name for row in candidates])
-
 	matches = []
 	for row in candidates:
-		shifts = pinned.get(row.name)
-		if shifts and actual["shift_type"] not in shifts:
-			continue
 		if any(row.get(f) and row.get(f) != actual.get(f) for f in SCOPE_FIELDS):
 			continue
-		# A pinned shift list counts toward specificity the way the old single
-		# Link did, so a shift rule still beats a company-wide one.
-		specificity = sum(1 for f in SCOPE_FIELDS if row.get(f)) + (1 if shifts else 0)
+		specificity = sum(1 for f in SCOPE_FIELDS if row.get(f))
 		matches.append((cint(row.priority), specificity, row.name))
 
 	if not matches:
