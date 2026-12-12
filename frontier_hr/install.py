@@ -67,10 +67,9 @@ def ensure_accrual_permlevel_perms():
 
 
 # Policies whose old single shift_type Link has to move into shift_types.
-SHIFT_SCOPED_POLICIES = (
-	"Attendance Leave Accrual Policy",
-	"Late Coming and Early Out Deduction Policy",
-)
+# The deduction policy is not one: it pins a single shift again, so folding its
+# Link away here only for validate to put it back is churn on every migrate.
+SHIFT_SCOPED_POLICIES = ("Attendance Leave Accrual Policy",)
 
 
 def fold_policy_shift_types():
