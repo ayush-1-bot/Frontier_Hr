@@ -1,5 +1,9 @@
 frappe.pages["leave-dashboard"].on_page_load = function (wrapper) {
-	const page = frappe.ui.make_app_page({ parent: wrapper, title: __("Leave Dashboard"), single_column: true });
+	const page = frappe.ui.make_app_page({
+		parent: wrapper,
+		title: __("Leave Dashboard"),
+		single_column: true,
+	});
 	const esc = (v) => frappe.utils.escape_html(v || "");
 	const STATUS = {
 		Open: { label: __("Pending"), color: "#f5c542", text: "#3d3200", indicator: "yellow" },
@@ -14,9 +18,24 @@ frappe.pages["leave-dashboard"].on_page_load = function (wrapper) {
 			statuses: STATUS,
 			status_of: (e) => e.status,
 			filters: [
-				{ fieldname: "employee", label: __("Employee"), fieldtype: "Link", options: "Employee" },
-				{ fieldname: "department", label: __("Department"), fieldtype: "Link", options: "Department" },
-				{ fieldname: "leave_type", label: __("Leave Type"), fieldtype: "Link", options: "Leave Type" },
+				{
+					fieldname: "employee",
+					label: __("Employee"),
+					fieldtype: "Link",
+					options: "Employee",
+				},
+				{
+					fieldname: "department",
+					label: __("Department"),
+					fieldtype: "Link",
+					options: "Department",
+				},
+				{
+					fieldname: "leave_type",
+					label: __("Leave Type"),
+					fieldtype: "Link",
+					options: "Leave Type",
+				},
 			],
 			cards: [
 				["total", __("Total Leave Applications"), "var(--blue-500)", ""],
@@ -27,12 +46,20 @@ frappe.pages["leave-dashboard"].on_page_load = function (wrapper) {
 			],
 			title: (e) => e.employee_name + (e.half_day ? " (½)" : ""),
 			tooltip: (e) =>
-				`${e.employee_name} (${e.employee})\n${e.leave_type} · ${STATUS[e.status]?.label || e.status}\n${e.from_date} → ${e.to_date} (${e.total_leave_days} ${__("days")})`,
+				`${e.employee_name} (${e.employee})\n${e.leave_type} · ${
+					STATUS[e.status]?.label || e.status
+				}\n${e.from_date} → ${e.to_date} (${e.total_leave_days} ${__("days")})`,
 			columns: [
 				[__("Employee"), frontier_hr.CalendarDashboard.employee_cell],
 				[__("Department"), (e) => esc(e.department)],
 				[__("Leave Type"), (e) => esc(e.leave_type) + (e.half_day ? " (½)" : "")],
-				[__("Period"), (e) => `${frappe.datetime.str_to_user(e.from_date)} → ${frappe.datetime.str_to_user(e.to_date)}`],
+				[
+					__("Period"),
+					(e) =>
+						`${frappe.datetime.str_to_user(
+							e.from_date
+						)} → ${frappe.datetime.str_to_user(e.to_date)}`,
+				],
 			],
 		});
 		wrapper.dashboard.on_show();

@@ -13,8 +13,8 @@ means, with no scheduled job to run and nothing to go stale.
 
 import frappe
 from frappe import _
-from frappe.utils import cint, flt, get_first_day, get_last_day, getdate
 from frappe.query_builder.functions import IfNull, Sum
+from frappe.utils import cint, flt, get_first_day, get_last_day, getdate
 
 from frontier_hr.policy_scope import pinned_shifts
 
@@ -46,7 +46,7 @@ def resolve_policy(employee, date, shift=None):
 	candidates = frappe.get_all(
 		POLICY_DOCTYPE,
 		filters={"enabled": 1, "company": details.company},
-		fields=["name", "priority"] + list(SCOPE_FIELDS),
+		fields=["name", "priority", *list(SCOPE_FIELDS)],
 	)
 	if not candidates:
 		return None
@@ -143,8 +143,9 @@ def _check_read_permission(employee):
 		return
 	own = frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
 	if employee != own:
-		frappe.throw(_("Not permitted to read another employee's short leave balance."),
-		             frappe.PermissionError)
+		frappe.throw(
+			_("Not permitted to read another employee's short leave balance."), frappe.PermissionError
+		)
 
 
 def auto_consumed(employee, start, end, ignore_attendance=None):
@@ -246,9 +247,7 @@ def my_balance(date: str | None = None):
 	name a colleague. This one reads the session and nothing else, so there is
 	no id to check and nothing to leak.
 	"""
-	employee = frappe.db.get_value(
-		"Employee", {"user_id": frappe.session.user, "status": "Active"}, "name"
-	)
+	employee = frappe.db.get_value("Employee", {"user_id": frappe.session.user, "status": "Active"}, "name")
 	if not employee:
 		return None
 	return balance(employee, date=date)
@@ -267,8 +266,18 @@ def get_requests(employee, limit=10):
 		REQUEST_DOCTYPE,
 		filters={"employee": employee, "docstatus": ["<", 2]},
 		fields=[
-			"name", "employee", "employee_name", "date", "from_time", "to_time",
-			"hours", "units_consumed", "reason", "policy", "docstatus", "creation",
+			"name",
+			"employee",
+			"employee_name",
+			"date",
+			"from_time",
+			"to_time",
+			"hours",
+			"units_consumed",
+			"reason",
+			"policy",
+			"docstatus",
+			"creation",
 		],
 		order_by="creation desc",
 		limit=cint(limit) or 10,
@@ -404,8 +413,16 @@ def bulk_balance(employees, date=None):
 	candidates = frappe.get_all(
 		POLICY_DOCTYPE,
 		filters={"enabled": 1, "company": ["in", list({d.company for d in details})]},
-		fields=["name", "priority", "company", "reset_period", "consumption",
-		        "hours_per_short_leave", "short_leaves_per_period"] + list(SCOPE_FIELDS),
+		fields=[
+			"name",
+			"priority",
+			"company",
+			"reset_period",
+			"consumption",
+			"hours_per_short_leave",
+			"short_leaves_per_period",
+			*list(SCOPE_FIELDS),
+		],
 	)
 	if not candidates:
 		return {}

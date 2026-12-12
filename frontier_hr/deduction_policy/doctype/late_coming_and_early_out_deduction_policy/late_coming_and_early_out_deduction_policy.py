@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frontier Softech
 # For license information, please see license.txt
 
+from itertools import pairwise
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -35,7 +37,7 @@ class LateComingandEarlyOutDeductionPolicy(Document):
 			# is checked inside each scope rather than as a third group.
 			rows = [r for r in self.deduction_slabs if r.applies_to in (scope, "Both")]
 			rows.sort(key=lambda r: r.from_minutes)
-			for earlier, later in zip(rows, rows[1:]):
+			for earlier, later in pairwise(rows):
 				# to_minutes 0 means "no upper bound", so nothing may follow it.
 				if not earlier.to_minutes or later.from_minutes <= earlier.to_minutes:
 					frappe.throw(
@@ -53,9 +55,9 @@ class LateComingandEarlyOutDeductionPolicy(Document):
 				continue
 			if flt(row.hours_per_unit) <= 0 or flt(row.days_per_unit) <= 0:
 				frappe.throw(
-					_("Row #{0}: Hours per Unit and Leave Days per Unit must both be greater than zero.").format(
-						row.idx
-					)
+					_(
+						"Row #{0}: Hours per Unit and Leave Days per Unit must both be greater than zero."
+					).format(row.idx)
 				)
 
 		# Two rows would each read a balance that excludes only the Attendance

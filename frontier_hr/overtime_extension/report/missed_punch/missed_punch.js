@@ -43,12 +43,7 @@ frappe.query_reports["Missed Punch"] = {
 			fieldname: "issue",
 			label: __("Issue"),
 			fieldtype: "Select",
-			options: [
-				"",
-				"Only One Punch",
-				"Missing In/Out",
-				"No Attendance Marked",
-			].join("\n"),
+			options: ["", "Only One Punch", "Missing In/Out", "No Attendance Marked"].join("\n"),
 		},
 	],
 	formatter(value, row, column, data, default_formatter) {

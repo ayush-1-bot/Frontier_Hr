@@ -15,7 +15,6 @@ Mail text and template are reused from hrms unchanged.
 from collections import defaultdict
 
 import frappe
-
 from hrms.controllers.employee_reminders import (
 	get_birthday_reminder_text_and_message,
 	get_sender_email,

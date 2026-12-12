@@ -50,8 +50,7 @@ def credit_non_working_days(date_str=None, employee=None):
 	employees = frappe.get_all(
 		"Employee",
 		filters=filters,
-		fields=["name", "company", "department", "holiday_list",
-		        "custom_attendance_credit_upto"],
+		fields=["name", "company", "department", "holiday_list", "custom_attendance_credit_upto"],
 	)
 
 	walked = credited = 0
@@ -75,7 +74,10 @@ def credit_non_working_days(date_str=None, employee=None):
 			walked += 1
 
 		frappe.db.set_value(
-			"Employee", employee.name, "custom_attendance_credit_upto", upto,
+			"Employee",
+			employee.name,
+			"custom_attendance_credit_upto",
+			upto,
 			update_modified=False,
 		)
 

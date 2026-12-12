@@ -16,16 +16,17 @@ Leave is only reserved on save; it reaches the ledger on submit and comes back
 on cancel.
 """
 
+from datetime import timedelta
+
 import frappe
 from frappe import _
 from frappe.utils import add_days, cint, flt, get_datetime, get_first_day, get_last_day, getdate
-from datetime import timedelta
 
-from frontier_hr.policy_scope import pinned_shifts
 from frontier_hr.overtime_extension.overrides.attendance import (
-	apply_buffer_logic,
 	_get_shift_settings,
+	apply_buffer_logic,
 )
+from frontier_hr.policy_scope import pinned_shifts
 
 # No punch pair to judge. Half Day has one and can be late, so it is excluded.
 NO_PUNCH_STATUSES = ("Absent", "On Leave")
@@ -45,6 +46,7 @@ SCOPE_FIELDS = ("employee_grade", "shift_type", "department", "branch")
 # ---------------------------------------------------------------------------
 # Entry points
 # ---------------------------------------------------------------------------
+
 
 def apply_deduction(doc, method=None):
 	_clear_fields(doc)
@@ -279,6 +281,7 @@ def cancel_leave_ledger(doc, method=None):
 # Policy resolution
 # ---------------------------------------------------------------------------
 
+
 def _resolve_policy(doc, shift):
 	"""The enabled policy whose every set filter matches this row.
 
@@ -291,7 +294,7 @@ def _resolve_policy(doc, shift):
 	candidates = frappe.get_all(
 		POLICY_DOCTYPE,
 		filters={"enabled": 1, "company": doc.company},
-		fields=["name", "priority"] + list(SCOPE_FIELDS),
+		fields=["name", "priority", *list(SCOPE_FIELDS)],
 	)
 	if not candidates:
 		return None
@@ -331,6 +334,7 @@ def _resolve_policy(doc, shift):
 # Measurement
 # ---------------------------------------------------------------------------
 
+
 def _shift_window(doc, shift):
 	"""Shift start and end as datetimes on this Attendance row's date."""
 	work_date = getdate(doc.attendance_date)
@@ -359,7 +363,10 @@ def _less_short_leave(doc, shift, late, early):
 
 	start, end = _shift_window(doc, shift)
 	excused_late, excused_early = excused_split(
-		doc, start, end, get_datetime(doc.in_time) if doc.get("in_time") else None,
+		doc,
+		start,
+		end,
+		get_datetime(doc.in_time) if doc.get("in_time") else None,
 		get_datetime(doc.out_time) if doc.get("out_time") else None,
 	)
 	return max(late - int(excused_late), 0), max(early - int(excused_early), 0)
@@ -406,6 +413,7 @@ def _early_minutes(doc, shift, policy, grace=None):
 # Allowed count
 # ---------------------------------------------------------------------------
 
+
 def _period_range(doc, policy):
 	date = getdate(doc.attendance_date)
 
@@ -445,9 +453,7 @@ def _grace_for(doc, shift, policy, kind, raw_minutes):
 		return grace if cint(policy.apply_grace_beyond_limit) else 0
 
 	allowed = cint(
-		policy.allowed_late_count
-		if (kind == "late" or policy.count_together)
-		else policy.allowed_early_count
+		policy.allowed_late_count if (kind == "late" or policy.count_together) else policy.allowed_early_count
 	)
 	if allowed <= 0:
 		return grace  # 0 = never runs out
@@ -495,6 +501,7 @@ def _grace_used(doc, policy, kind):
 # Deduction Range
 # ---------------------------------------------------------------------------
 
+
 def _slab_minutes(policy, scope, minutes):
 	"""Minutes to deduct for this lateness. 0 when no range covers it, which is
 	how HR switches a band off."""
@@ -512,6 +519,7 @@ def _slab_minutes(policy, scope, minutes):
 # ---------------------------------------------------------------------------
 # Deduction Priority walk
 # ---------------------------------------------------------------------------
+
 
 def _walk_priority(doc, policy, minutes):
 	"""Fill in the breakup: which source covers how much.
@@ -545,7 +553,7 @@ def _walk_priority(doc, policy, minutes):
 
 	# Sub-minute leftovers are float noise, not an uncovered debt.
 	covered = minutes - remaining
-	return int(round(covered)) if covered >= 1 else 0
+	return round(covered) if covered >= 1 else 0
 
 
 def _take_from_leave(doc, row, remaining):
@@ -571,7 +579,7 @@ def _take_from_leave(doc, row, remaining):
 		{
 			"source": "Leave",
 			"leave_type": row.leave_type,
-			"minutes": int(round(minutes_covered)),
+			"minutes": round(minutes_covered),
 			"leave_days": flt(days_taken, 3),
 		},
 	)
@@ -628,7 +636,7 @@ def _take_from_short_leave(doc, remaining):
 		"custom_deduction_breakup",
 		{
 			"source": SHORT_LEAVE,
-			"minutes": int(round(minutes_covered)),
+			"minutes": round(minutes_covered),
 			"hours": flt(minutes_covered / 60.0, 3),
 			"units": flt(units, 3),
 		},
@@ -670,7 +678,7 @@ def _take_from_working_hours(doc, remaining):
 
 	doc.append(
 		"custom_deduction_breakup",
-		{"source": "Working Hours", "minutes": int(round(remaining)), "hours": flt(hours, 3)},
+		{"source": "Working Hours", "minutes": round(remaining), "hours": flt(hours, 3)},
 	)
 	return 0.0
 
@@ -728,6 +736,7 @@ def _leave_balance(doc, leave_type):
 
 
 # ---------------------------------------------------------------------------
+
 
 def _clear_fields(doc):
 	"""Recompute from scratch each save, so a policy edit or corrected punch

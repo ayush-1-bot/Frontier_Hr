@@ -51,7 +51,7 @@ OT_GATE = "eval:doc.allow_overtime"
 # Paying an Absent day's hours only means anything where base pay is measured in
 # hours at all. On Present / Absent basis the day is priced by payment_days and
 # this app writes no hours, so the setting would do nothing and is hidden.
-HOURS_BASIS_GATE = 'eval:doc.custom_payroll_basis == "Working Hours"' 
+HOURS_BASIS_GATE = 'eval:doc.custom_payroll_basis == "Working Hours"'
 
 # (fieldname, insert_after, depends_on)
 FIELD_ORDER = [

@@ -16,11 +16,20 @@ and whether to bother someone whose week was clean.
 import frappe
 from frappe import _
 from frappe.utils import (
-	add_days, add_months, cint, get_datetime, get_first_day, get_last_day,
-	getdate, now_datetime, nowdate,
+	add_days,
+	add_months,
+	cint,
+	get_datetime,
+	get_first_day,
+	get_last_day,
+	getdate,
+	now_datetime,
+	nowdate,
 )
 
-from frontier_hr.deduction_policy.report.consolidate_out_and_in.consolidate_out_and_in import execute as run_report
+from frontier_hr.deduction_policy.report.consolidate_out_and_in.consolidate_out_and_in import (
+	execute as run_report,
+)
 
 SETTINGS = "Attendance Digest Settings"
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -174,15 +183,18 @@ def _audience(kind, settings):
 
 def _has_something(row):
 	"""Anything worth a mail: time owed, time given back, or a skipped day."""
-	return any(cint(row.get(field)) for field in
-	           ("gross_late", "deducted", "early_out", "early_entry", "late_exit", "skipped_days"))
+	return any(
+		cint(row.get(field))
+		for field in ("gross_late", "deducted", "early_out", "early_entry", "late_exit", "skipped_days")
+	)
 
 
 def _send_one(settings, email, row, employee, label, start, end):
 	context = {
 		"period": label,
 		"employee_name": (row.employee_name if row else None)
-			or frappe.db.get_value("Employee", employee, "employee_name") or "",
+		or frappe.db.get_value("Employee", employee, "employee_name")
+		or "",
 		"company": settings.company or (row.company if row else "") or "",
 	}
 	subject = _fill(settings.subject or _("Your attendance summary: {period}"), context)
@@ -245,8 +257,10 @@ def _body(settings, row, context, start, end):
 	if cint(row.skipped_days):
 		parts.append(
 			"<p style='color:#b45309'>{0}</p>".format(
-				_("{0} day(s) could not be measured because only one punch was recorded. "
-				  "Please ask HR to correct them.").format(cint(row.skipped_days))
+				_(
+					"{0} day(s) could not be measured because only one punch was recorded. "
+					"Please ask HR to correct them."
+				).format(cint(row.skipped_days))
 			)
 		)
 	return "".join(parts)

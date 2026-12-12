@@ -228,7 +228,13 @@ def _half_punched_attendance(filters):
 
 def _columns():
 	return [
-		{"label": "Employee", "fieldname": "employee", "fieldtype": "Link", "options": "Employee", "width": 110},
+		{
+			"label": "Employee",
+			"fieldname": "employee",
+			"fieldtype": "Link",
+			"options": "Employee",
+			"width": 110,
+		},
 		{"label": "Employee Name", "fieldname": "employee_name", "fieldtype": "Data", "width": 150},
 		{"label": "Date", "fieldname": "punch_date", "fieldtype": "Date", "width": 95},
 		{"label": "Issue", "fieldname": "issue", "fieldtype": "Data", "width": 165},
@@ -237,10 +243,28 @@ def _columns():
 		{"label": "In Time", "fieldname": "in_time", "fieldtype": "Datetime", "width": 145},
 		{"label": "Out Time", "fieldname": "out_time", "fieldtype": "Datetime", "width": 145},
 		{"label": "Shift", "fieldname": "shift", "fieldtype": "Link", "options": "Shift Type", "width": 150},
-		{"label": "Attendance", "fieldname": "attendance", "fieldtype": "Link", "options": "Attendance", "width": 150},
+		{
+			"label": "Attendance",
+			"fieldname": "attendance",
+			"fieldtype": "Link",
+			"options": "Attendance",
+			"width": 150,
+		},
 		{"label": "Status", "fieldname": "status", "fieldtype": "Data", "width": 100},
-		{"label": "Working Hours", "fieldname": "working_hours", "fieldtype": "Float", "precision": 2, "width": 115},
-		{"label": "Base Hours", "fieldname": "base_hours", "fieldtype": "Float", "precision": 2, "width": 105},
+		{
+			"label": "Working Hours",
+			"fieldname": "working_hours",
+			"fieldtype": "Float",
+			"precision": 2,
+			"width": 115,
+		},
+		{
+			"label": "Base Hours",
+			"fieldname": "base_hours",
+			"fieldtype": "Float",
+			"precision": 2,
+			"width": 105,
+		},
 		{"label": "Branch", "fieldname": "branch", "fieldtype": "Link", "options": "Branch", "width": 120},
 		{"label": "Company", "fieldname": "company", "fieldtype": "Link", "options": "Company", "width": 140},
 	]

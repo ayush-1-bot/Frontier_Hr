@@ -4,7 +4,7 @@ index e4b13ae79..979c88417 100644
 +++ b/frontend/src/components/FormField.vue
 @@ -134,6 +134,20 @@
  		/>
- 
+
  		<!-- Time -->
 +		<!-- A native input, NOT frappe-ui's Input: that one validates `type`
 +		     against a whitelist with no "time" in it, so it renders nothing
@@ -33,7 +33,7 @@ index bc0f79ae3..fefc96e8f 100644
  	SHIFT_FIELDS,
 +	SHORT_LEAVE_FIELDS,
  } from "@/data/config/requestSummaryFields"
- 
+
  const __ = inject("$translate")
 @@ -89,6 +90,7 @@ const fieldsMap = {
  	"Attendance Request": ATTENDANCE_REQUEST_FIELDS,
@@ -41,7 +41,7 @@ index bc0f79ae3..fefc96e8f 100644
  	"Shift Assignment": SHIFT_FIELDS,
 +	"Short Leave Request": SHORT_LEAVE_FIELDS,
  }
- 
+
  const isRequestModalOpen = ref(false)
 diff --git a/frontend/src/components/RequestPanel.vue b/frontend/src/components/RequestPanel.vue
 index 2d8f6c3d3..7cc257d19 100644
@@ -52,29 +52,29 @@ index 2d8f6c3d3..7cc257d19 100644
  import { myClaims, teamClaims } from "@/data/claims"
  import { myLeaves, teamLeaves } from "@/data/leaves"
 +import { myShortLeaveRequests } from "@/data/shortLeave"
- 
+
  import AttendanceRequestItem from "@/components/AttendanceRequestItem.vue"
  import ExpenseClaimItem from "@/components/ExpenseClaimItem.vue"
  import LeaveRequestItem from "@/components/LeaveRequestItem.vue"
  import ShiftRequestItem from "@/components/ShiftRequestItem.vue"
 +import ShortLeaveRequestItem from "@/components/ShortLeaveRequestItem.vue"
- 
+
  import { useListUpdate } from "@/composables/realtime"
- 
+
 @@ -36,15 +38,17 @@ const socket = inject("$socket")
  const TAB_BUTTONS = ["My Requests", "Team Requests"] // __("My Requests"), __("Team Requests")
- 
+
  const myRequests = computed(() =>
 -	updateRequestDetails(myLeaves, myClaims, myShiftRequests, myAttendanceRequests)
 +	// Short leave is own-requests only: there is no team feed for it, since
 +	// the API answers for the caller alone unless they are HR.
 +	updateRequestDetails(myLeaves, myClaims, myShiftRequests, myAttendanceRequests, myShortLeaveRequests)
  )
- 
+
  const teamRequests = computed(() =>
  	updateRequestDetails(teamLeaves, teamClaims, teamShiftRequests, teamAttendanceRequests)
  )
- 
+
 -function updateRequestDetails(leaves, claims, shiftRequests, attendanceRequests) {
 -	const requests = [leaves, claims, shiftRequests, attendanceRequests].reduce(
 +function updateRequestDetails(leaves, claims, shiftRequests, attendanceRequests, shortLeaves) {

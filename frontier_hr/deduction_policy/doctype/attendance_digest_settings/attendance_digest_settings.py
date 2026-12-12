@@ -29,8 +29,9 @@ class AttendanceDigestSettings(Document):
 		day = cint(self.monthly_day)
 		if not 1 <= day <= MAX_MONTH_DAY:
 			frappe.throw(
-				_("Day of Month must be between 1 and {0}, not {1}. A later day would be skipped in February.")
-				.format(MAX_MONTH_DAY, self.monthly_day)
+				_(
+					"Day of Month must be between 1 and {0}, not {1}. A later day would be skipped in February."
+				).format(MAX_MONTH_DAY, self.monthly_day)
 			)
 
 	def validate_recipients(self):
@@ -45,7 +46,8 @@ class AttendanceDigestSettings(Document):
 		for row in self.monthly_recipients:
 			if row.employee in seen:
 				frappe.throw(
-					_("Row {0}: {1} is listed twice. Each employee is mailed once.")
-					.format(row.idx, row.employee)
+					_("Row {0}: {1} is listed twice. Each employee is mailed once.").format(
+						row.idx, row.employee
+					)
 				)
 			seen.add(row.employee)

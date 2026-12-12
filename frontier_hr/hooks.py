@@ -230,7 +230,11 @@ fixtures = [
 	{
 		"doctype": "Custom Field",
 		"filters": [
-			["dt", "in", ["Overtime Type", "Shift Type", "Attendance", "Overtime Slip", "Salary Slip", "HR Settings"]],
+			[
+				"dt",
+				"in",
+				["Overtime Type", "Shift Type", "Attendance", "Overtime Slip", "Salary Slip", "HR Settings"],
+			],
 			[
 				"fieldname",
 				"in",

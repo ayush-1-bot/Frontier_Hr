@@ -14,7 +14,6 @@ Known limits:
 
 import frappe
 from frappe.utils import get_datetime
-
 from hrms.hr.doctype.employee_checkin.employee_checkin import EmployeeCheckin
 from hrms.hr.doctype.shift_assignment.shift_assignment import (
 	_is_shift_outside_assignment_period,

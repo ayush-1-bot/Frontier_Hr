@@ -9,8 +9,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, add_months, flt, getdate
 
-MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 DEFAULT_STATUSES = ["Present", "Half Day", "Work From Home"]
 
@@ -63,8 +62,7 @@ def _resolve_range(view, filters):
 
 
 def _fetch(filters, from_date, to_date):
-	conds = ["a.docstatus < 2", "a.attendance_date BETWEEN %(fd)s AND %(td)s",
-	         "a.company = %(company)s"]
+	conds = ["a.docstatus < 2", "a.attendance_date BETWEEN %(fd)s AND %(td)s", "a.company = %(company)s"]
 	params = {"fd": from_date, "td": to_date, "company": filters.get("company")}
 
 	statuses = filters.get("status") or DEFAULT_STATUSES
@@ -72,10 +70,12 @@ def _fetch(filters, from_date, to_date):
 		conds.append("a.status IN %(statuses)s")
 		params["statuses"] = tuple(statuses)
 
-	for key, col in [("department", "a.department"),
-	                 ("employee", "a.employee"),
-	                 ("branch", "e.branch"),
-	                 ("designation", "e.designation")]:
+	for key, col in [
+		("department", "a.department"),
+		("employee", "a.employee"),
+		("branch", "e.branch"),
+		("designation", "e.designation"),
+	]:
 		val = filters.get(key)
 		if val:
 			conds.append(f"{col} IN %({key})s")
@@ -86,7 +86,7 @@ def _fetch(filters, from_date, to_date):
 		       a.attendance_date, a.custom_total_ot_hours
 		FROM `tabAttendance` a
 		LEFT JOIN `tabEmployee` e ON e.name = a.employee
-		WHERE {' AND '.join(conds)}
+		WHERE {" AND ".join(conds)}
 		  AND IFNULL(a.custom_total_ot_hours, 0) > 0
 	"""
 	return frappe.db.sql(sql, params, as_dict=True)
@@ -122,11 +122,16 @@ def _build_buckets(view, from_date, to_date, filters):
 		q_start = from_date
 		for i in range(4):
 			q_end = add_days(add_months(q_start, 3), -1)
-			buckets.append(("q" + str(i + 1), "Q{0} ({1} – {2})".format(
-				i + 1,
-				q_start.strftime("%b-%y"),
-				q_end.strftime("%b-%y"),
-			)))
+			buckets.append(
+				(
+					"q" + str(i + 1),
+					"Q{0} ({1} – {2})".format(
+						i + 1,
+						q_start.strftime("%b-%y"),
+						q_end.strftime("%b-%y"),
+					),
+				)
+			)
 			q_start = add_days(q_end, 1)
 		return buckets
 
@@ -135,19 +140,28 @@ def _build_buckets(view, from_date, to_date, filters):
 
 def _build_columns(view, buckets):
 	cols = [
-		{"label": _("Employee"), "fieldname": "employee",
-		 "fieldtype": "Link", "options": "Employee", "width": 120},
-		{"label": _("Employee Name"), "fieldname": "employee_name",
-		 "fieldtype": "Data", "width": 180},
-		{"label": _("Department"), "fieldname": "department",
-		 "fieldtype": "Link", "options": "Department", "width": 140},
+		{
+			"label": _("Employee"),
+			"fieldname": "employee",
+			"fieldtype": "Link",
+			"options": "Employee",
+			"width": 120,
+		},
+		{"label": _("Employee Name"), "fieldname": "employee_name", "fieldtype": "Data", "width": 180},
+		{
+			"label": _("Department"),
+			"fieldname": "department",
+			"fieldtype": "Link",
+			"options": "Department",
+			"width": 140,
+		},
 	]
 	width = 90 if view == "Day" else 170
 	for key, label in buckets:
-		cols.append({"label": label, "fieldname": key,
-		             "fieldtype": "Float", "precision": 2, "width": width})
-	cols.append({"label": _("Total"), "fieldname": "total",
-	             "fieldtype": "Float", "precision": 2, "width": 100})
+		cols.append({"label": label, "fieldname": key, "fieldtype": "Float", "precision": 2, "width": width})
+	cols.append(
+		{"label": _("Total"), "fieldname": "total", "fieldtype": "Float", "precision": 2, "width": 100}
+	)
 	return cols
 
 
@@ -168,10 +182,15 @@ def _bucket_key(view, attendance_date, from_date):
 
 def _pivot(rows_raw, buckets, view, from_date, to_date):
 	bucket_keys = set(k for k, _l in buckets)
-	agg = defaultdict(lambda: {"employee": None, "employee_name": None,
-	                            "department": None,
-	                            **{k: 0.0 for k in bucket_keys},
-	                            "total": 0.0})
+	agg = defaultdict(
+		lambda: {
+			"employee": None,
+			"employee_name": None,
+			"department": None,
+			**{k: 0.0 for k in bucket_keys},
+			"total": 0.0,
+		}
+	)
 	for r in rows_raw:
 		key = _bucket_key(view, r.attendance_date, from_date)
 		if not key or key not in bucket_keys:

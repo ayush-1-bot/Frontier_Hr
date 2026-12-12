@@ -42,6 +42,7 @@ SCOPE_FIELDS = ("employee_grade", "shift_type", "department", "branch")
 # Entry points
 # ---------------------------------------------------------------------------
 
+
 def accrue_on_submit(doc, method=None):
 	policy = _resolve_policy(doc)
 	if not policy:
@@ -114,6 +115,7 @@ def reverse_on_cancel(doc, method=None):
 # Counter
 # ---------------------------------------------------------------------------
 
+
 def _apply_credit(doc, policy, delta):
 	"""Move the counter by `delta`, then settle any grants it crosses."""
 	employee = frappe.get_doc("Employee", doc.employee)
@@ -166,8 +168,7 @@ def _earned_in_period(employee, policy, period):
 				else ""
 			)
 		),
-		{"employee": employee, "policy": policy.name, "period": period,
-		 "like": f"{period}-%"},
+		{"employee": employee, "policy": policy.name, "period": period, "like": f"{period}-%"},
 	)[0][0]
 	return flt(total)
 
@@ -215,6 +216,7 @@ def _period_key(doc, policy):
 # ---------------------------------------------------------------------------
 # Granting
 # ---------------------------------------------------------------------------
+
 
 def _headroom(policy, employee, allocation):
 	"""Leaves that may still be added before the Leave Type's own ceiling.
@@ -343,18 +345,22 @@ def _create_allocation(employee, policy, date, leaves):
 		return None
 
 	try:
-		return frappe.get_doc(
-			{
-				"doctype": "Leave Allocation",
-				"employee": employee,
-				"leave_type": policy.leave_type,
-				"from_date": date.replace(month=1, day=1),
-				"to_date": date.replace(month=12, day=31),
-				"new_leaves_allocated": flt(leaves),
-				"company": policy.company,
-				"carry_forward": 0,
-			}
-		).insert(ignore_permissions=True).submit()
+		return (
+			frappe.get_doc(
+				{
+					"doctype": "Leave Allocation",
+					"employee": employee,
+					"leave_type": policy.leave_type,
+					"from_date": date.replace(month=1, day=1),
+					"to_date": date.replace(month=12, day=31),
+					"new_leaves_allocated": flt(leaves),
+					"company": policy.company,
+					"carry_forward": 0,
+				}
+			)
+			.insert(ignore_permissions=True)
+			.submit()
+		)
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "Attendance Leave Accrual: allocation failed")
 		return None
@@ -363,6 +369,7 @@ def _create_allocation(employee, policy, date, leaves):
 # ---------------------------------------------------------------------------
 # Policy and credit
 # ---------------------------------------------------------------------------
+
 
 def _leave_is_paid(doc):
 	"""True when the day's leave type is paid.
@@ -447,7 +454,7 @@ def _resolve_policy(doc):
 	candidates = frappe.get_all(
 		POLICY_DOCTYPE,
 		filters={"enabled": 1, "company": doc.company},
-		fields=["name", "priority"] + list(SCOPE_FIELDS),
+		fields=["name", "priority", *list(SCOPE_FIELDS)],
 	)
 	if not candidates:
 		return None

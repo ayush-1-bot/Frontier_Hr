@@ -41,8 +41,14 @@ def run(from_date=None, to_date=None, employee=None, company=None, dry_run=1):
 	rows = frappe.get_all(
 		"Attendance",
 		filters=filters,
-		fields=["name", "employee", "employee_name", "attendance_date", "status",
-		        "custom_accrual_credit_days"],
+		fields=[
+			"name",
+			"employee",
+			"employee_name",
+			"attendance_date",
+			"status",
+			"custom_accrual_credit_days",
+		],
 		order_by="attendance_date asc, employee asc",
 	)
 
@@ -80,9 +86,10 @@ def run(from_date=None, to_date=None, employee=None, company=None, dry_run=1):
 		for emp in frappe.get_all(
 			"Employee",
 			filters={"custom_attendance_accrual_policy": ["is", "set"]},
-			fields=["employee_name", "custom_attendance_credit_days",
-			        "custom_attendance_leaves_earned"],
+			fields=["employee_name", "custom_attendance_credit_days", "custom_attendance_leaves_earned"],
 		):
-			print(f"   {emp.employee_name:<18} counter="
-			      f"{flt(emp.custom_attendance_credit_days, 3):<8}"
-			      f"earned={flt(emp.custom_attendance_leaves_earned, 3)}")
+			print(
+				f"   {emp.employee_name:<18} counter="
+				f"{flt(emp.custom_attendance_credit_days, 3):<8}"
+				f"earned={flt(emp.custom_attendance_leaves_earned, 3)}"
+			)

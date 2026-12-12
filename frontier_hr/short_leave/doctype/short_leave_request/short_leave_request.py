@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 from datetime import datetime
+from typing import ClassVar
 
 import frappe
 from frappe import _
@@ -13,7 +14,7 @@ from frontier_hr.short_leave.api import get_balance, resolve_policy, units_for
 
 class ShortLeaveRequest(Document):
 	# Roles trusted to file on someone else's behalf.
-	HR_ROLES = {"HR Manager", "HR User", "System Manager"}
+	HR_ROLES: ClassVar[set[str]] = {"HR Manager", "HR User", "System Manager"}
 
 	def validate(self):
 		self.set_requester()
@@ -82,7 +83,6 @@ class ShortLeaveRequest(Document):
 		if self.employee != own:
 			frappe.throw(_("You can only request a short leave for yourself."))
 
-
 	def set_policy(self):
 		policy = resolve_policy(self.employee, self.date)
 		if not policy:
@@ -143,9 +143,7 @@ class ShortLeaveRequest(Document):
 			other_end = datetime.combine(date, get_time(row.to_time))
 			if start < other_end and other_start < end:
 				frappe.throw(
-					_("Overlaps {0}, which already covers part of that time.").format(
-						frappe.bold(row.name)
-					)
+					_("Overlaps {0}, which already covers part of that time.").format(frappe.bold(row.name))
 				)
 
 	def validate_balance(self):
@@ -172,6 +170,4 @@ class ShortLeaveRequest(Document):
 		uses rather than the ORM."""
 		from frontier_hr.deduction_policy.overrides.attendance import resync_attendance_range
 
-		resync_attendance_range(
-			frappe._dict(employee=self.employee, from_date=self.date, to_date=self.date)
-		)
+		resync_attendance_range(frappe._dict(employee=self.employee, from_date=self.date, to_date=self.date))

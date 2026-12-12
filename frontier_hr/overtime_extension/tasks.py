@@ -8,19 +8,17 @@ quarterly_ot_threshold_check- 1st of Jan/Apr/Jul/Oct: quarterly threshold check
 """
 
 import frappe
-from frappe.utils import (
-    nowdate, getdate, add_days, flt
-)
+from frappe.utils import add_days, flt, getdate, nowdate
 
 
 def _week_range(ref_date):
-    """Return (Sunday, Saturday) of the week containing ref_date.
-    Aligned with Frappe's get_first_day_of_week (Sun-Sat) so slip-submit
-    alerts and scheduled alerts use identical week boundaries."""
-    days_since_sunday = (ref_date.weekday() + 1) % 7
-    sunday = add_days(ref_date, -days_since_sunday)
-    saturday = add_days(sunday, 6)
-    return sunday, saturday
+	"""Return (Sunday, Saturday) of the week containing ref_date.
+	Aligned with Frappe's get_first_day_of_week (Sun-Sat) so slip-submit
+	alerts and scheduled alerts use identical week boundaries."""
+	days_since_sunday = (ref_date.weekday() + 1) % 7
+	sunday = add_days(ref_date, -days_since_sunday)
+	saturday = add_days(sunday, 6)
+	return sunday, saturday
 
 
 # ---------------------------------------------------------------------------
@@ -31,201 +29,222 @@ def _week_range(ref_date):
 # end-of-period "final" digest (fired by weekly/quarterly cron) so both can
 # reach the recipient without one suppressing the other.
 
+
 def _dedup_key(ot_type, scope, period_start, employee, stage="warning"):
-    return f"ot_alert:{stage}:{ot_type}:{scope}:{period_start}:{employee}"
+	return f"ot_alert:{stage}:{ot_type}:{scope}:{period_start}:{employee}"
 
 
 def _already_notified(ot_type, scope, period_start, employee, stage="warning"):
-    return bool(frappe.cache().get_value(
-        _dedup_key(ot_type, scope, period_start, employee, stage)
-    ))
+	return bool(frappe.cache().get_value(_dedup_key(ot_type, scope, period_start, employee, stage)))
 
 
 def _mark_notified(ot_type, scope, period_start, period_end, employee, stage="warning"):
-    ttl = (getdate(period_end) - getdate(nowdate())).days * 86400 + 86400
-    if ttl < 86400:
-        ttl = 86400
-    frappe.cache().set_value(
-        _dedup_key(ot_type, scope, period_start, employee, stage),
-        "1",
-        expires_in_sec=ttl,
-    )
-from frontier_hr.overtime_extension.overrides.overtime_slip import (
-    _get_quarter_range,
-    _get_employee_ot_hours,
-    _fiscal_year_start_month,
-)
+	ttl = (getdate(period_end) - getdate(nowdate())).days * 86400 + 86400
+	if ttl < 86400:
+		ttl = 86400
+	frappe.cache().set_value(
+		_dedup_key(ot_type, scope, period_start, employee, stage),
+		"1",
+		expires_in_sec=ttl,
+	)
 
+
+from frontier_hr.overtime_extension.overrides.overtime_slip import (
+	_fiscal_year_start_month,
+	_get_employee_ot_hours,
+	_get_quarter_range,
+)
 
 # ---------------------------------------------------------------------------
 # Attendance-based OT aggregation
 # ---------------------------------------------------------------------------
 
+
 def _get_attendance_ot_hours(employee, from_date, to_date):
-    result = frappe.db.sql(
-        """
+	result = frappe.db.sql(
+		"""
         SELECT COALESCE(SUM(custom_total_ot_hours), 0)
         FROM `tabAttendance`
         WHERE employee = %(employee)s
           AND attendance_date BETWEEN %(from_date)s AND %(to_date)s
           AND docstatus = 1
         """,
-        {"employee": employee, "from_date": from_date, "to_date": to_date},
-    )
-    return flt(result[0][0]) if result else 0.0
+		{"employee": employee, "from_date": from_date, "to_date": to_date},
+	)
+	return flt(result[0][0]) if result else 0.0
 
 
 # ---------------------------------------------------------------------------
 # Daily threshold check
 # ---------------------------------------------------------------------------
 
+
 def daily_ot_threshold_check():
-    today = getdate(nowdate())
-    week_start, week_end = _week_range(today)
-    q_start, q_end = _get_quarter_range(today)
+	today = getdate(nowdate())
+	week_start, week_end = _week_range(today)
+	q_start, q_end = _get_quarter_range(today)
 
-    ot_types = frappe.get_all(
-        "Overtime Type",
-        fields=[
-            "name",
-            "weekly_max_ot_hours",
-            "quarterly_max_ot_hours",
-            "maximum_overtime_hours_allowed",
-            "alert_threshold_percent",
-        ],
-    )
+	ot_types = frappe.get_all(
+		"Overtime Type",
+		fields=[
+			"name",
+			"weekly_max_ot_hours",
+			"quarterly_max_ot_hours",
+			"maximum_overtime_hours_allowed",
+			"alert_threshold_percent",
+		],
+	)
 
-    employees = frappe.get_all(
-        "Employee", filters={"status": "Active"}, fields=["name", "employee_name"]
-    )
+	employees = frappe.get_all("Employee", filters={"status": "Active"}, fields=["name", "employee_name"])
 
-    for ot in ot_types:
-        threshold = flt(ot.alert_threshold_percent)
-        if not threshold:
-            continue
+	for ot in ot_types:
+		threshold = flt(ot.alert_threshold_percent)
+		if not threshold:
+			continue
 
-        emails = _get_ot_type_recipients(ot.name)
-        if not emails:
-            continue
+		emails = _get_ot_type_recipients(ot.name)
+		if not emails:
+			continue
 
-        daily_cap     = flt(ot.maximum_overtime_hours_allowed)
-        weekly_cap    = flt(ot.weekly_max_ot_hours)
-        quarterly_cap = flt(ot.quarterly_max_ot_hours)
+		daily_cap = flt(ot.maximum_overtime_hours_allowed)
+		weekly_cap = flt(ot.weekly_max_ot_hours)
+		quarterly_cap = flt(ot.quarterly_max_ot_hours)
 
-        flagged = []
-        notified_marks = []  # (scope, period_start, period_end, employee_id)
+		flagged = []
+		notified_marks = []  # (scope, period_start, period_end, employee_id)
 
-        def _consider(scope, cap, hours, period_start, period_end, emp_id, emp_name):
-            if not cap or hours <= 0:
-                return
-            pct = (hours / cap) * 100
-            if pct < threshold:
-                return
-            if _already_notified(ot.name, scope, period_start, emp_id, stage="warning"):
-                return
-            flagged.append({
-                "employee": emp_name,
-                "scope":    scope,
-                "consumed": round(hours, 2),
-                "cap":      cap,
-                "percent":  round(pct, 1),
-            })
-            notified_marks.append((scope, period_start, period_end, emp_id))
+		def _consider(scope, cap, hours, period_start, period_end, emp_id, emp_name):
+			if not cap or hours <= 0:
+				return
+			pct = (hours / cap) * 100
+			if pct < threshold:
+				return
+			if _already_notified(ot.name, scope, period_start, emp_id, stage="warning"):
+				return
+			flagged.append(
+				{
+					"employee": emp_name,
+					"scope": scope,
+					"consumed": round(hours, 2),
+					"cap": cap,
+					"percent": round(pct, 1),
+				}
+			)
+			notified_marks.append((scope, period_start, period_end, emp_id))
 
-        for emp in employees:
-            if daily_cap:
-                _consider("Daily", daily_cap,
-                          _get_attendance_ot_hours(emp.name, today, today),
-                          today, today, emp.name, emp.employee_name)
-            if weekly_cap:
-                _consider("Weekly", weekly_cap,
-                          _get_attendance_ot_hours(emp.name, week_start, week_end),
-                          week_start, week_end, emp.name, emp.employee_name)
-            if quarterly_cap:
-                _consider("Quarterly", quarterly_cap,
-                          _get_attendance_ot_hours(emp.name, q_start, q_end),
-                          q_start, q_end, emp.name, emp.employee_name)
+		for emp in employees:
+			if daily_cap:
+				_consider(
+					"Daily",
+					daily_cap,
+					_get_attendance_ot_hours(emp.name, today, today),
+					today,
+					today,
+					emp.name,
+					emp.employee_name,
+				)
+			if weekly_cap:
+				_consider(
+					"Weekly",
+					weekly_cap,
+					_get_attendance_ot_hours(emp.name, week_start, week_end),
+					week_start,
+					week_end,
+					emp.name,
+					emp.employee_name,
+				)
+			if quarterly_cap:
+				_consider(
+					"Quarterly",
+					quarterly_cap,
+					_get_attendance_ot_hours(emp.name, q_start, q_end),
+					q_start,
+					q_end,
+					emp.name,
+					emp.employee_name,
+				)
 
-        _send_digest(emails, ot.name, flagged, period_label=f"Daily {today}")
-        for scope, ps, pe, eid in notified_marks:
-            _mark_notified(ot.name, scope, ps, pe, eid, stage="warning")
-        frappe.db.commit()
+		_send_digest(emails, ot.name, flagged, period_label=f"Daily {today}")
+		for scope, ps, pe, eid in notified_marks:
+			_mark_notified(ot.name, scope, ps, pe, eid, stage="warning")
+		frappe.db.commit()
 
 
 # ---------------------------------------------------------------------------
 # Weekly + Quarterly threshold checks
 # ---------------------------------------------------------------------------
 
+
 def weekly_ot_threshold_check():
-    # Runs Monday 9 AM — evaluate the Sun-Sat week that just ended.
-    today = getdate(nowdate())
-    this_sunday, _ = _week_range(today)  # current week's Sunday
-    last_week_start = add_days(this_sunday, -7)   # previous Sunday
-    last_week_end   = add_days(this_sunday, -1)   # previous Saturday
-    _run_threshold_check(scope="Weekly", from_date=last_week_start, to_date=last_week_end)
+	# Runs Monday 9 AM — evaluate the Sun-Sat week that just ended.
+	today = getdate(nowdate())
+	this_sunday, _ = _week_range(today)  # current week's Sunday
+	last_week_start = add_days(this_sunday, -7)  # previous Sunday
+	last_week_end = add_days(this_sunday, -1)  # previous Saturday
+	_run_threshold_check(scope="Weekly", from_date=last_week_start, to_date=last_week_end)
 
 
 def quarterly_ot_threshold_check():
-    # Cron fires 1st of every month 09:00; self-gates on fiscal-quarter boundary.
-    # Fiscal quarter start months = FY start + 0/3/6/9 (mod 12).
-    today = getdate(nowdate())
-    if today.day != 1:
-        return
-    fy_month = _fiscal_year_start_month()
-    quarter_start_months = {((fy_month - 1 + i * 3) % 12) + 1 for i in range(4)}
-    if today.month not in quarter_start_months:
-        return
-    prev_quarter_day = add_days(_get_quarter_range(today)[0], -1)
-    q_start, q_end = _get_quarter_range(prev_quarter_day)
-    _run_threshold_check(scope="Quarterly", from_date=q_start, to_date=q_end)
+	# Cron fires 1st of every month 09:00; self-gates on fiscal-quarter boundary.
+	# Fiscal quarter start months = FY start + 0/3/6/9 (mod 12).
+	today = getdate(nowdate())
+	if today.day != 1:
+		return
+	fy_month = _fiscal_year_start_month()
+	quarter_start_months = {((fy_month - 1 + i * 3) % 12) + 1 for i in range(4)}
+	if today.month not in quarter_start_months:
+		return
+	prev_quarter_day = add_days(_get_quarter_range(today)[0], -1)
+	q_start, q_end = _get_quarter_range(prev_quarter_day)
+	_run_threshold_check(scope="Quarterly", from_date=q_start, to_date=q_end)
 
 
 def _run_threshold_check(scope, from_date, to_date):
-    """End-of-period 'final' digest — uses stage='final' dedup so it fires
-    independently of the in-period 'warning' digest emitted by the daily task."""
-    ot_types = frappe.get_all(
-        "Overtime Type",
-        fields=["name", "weekly_max_ot_hours", "quarterly_max_ot_hours", "alert_threshold_percent"],
-    )
+	"""End-of-period 'final' digest — uses stage='final' dedup so it fires
+	independently of the in-period 'warning' digest emitted by the daily task."""
+	ot_types = frappe.get_all(
+		"Overtime Type",
+		fields=["name", "weekly_max_ot_hours", "quarterly_max_ot_hours", "alert_threshold_percent"],
+	)
 
-    employees = frappe.get_all(
-        "Employee", filters={"status": "Active"}, fields=["name", "employee_name"]
-    )
+	employees = frappe.get_all("Employee", filters={"status": "Active"}, fields=["name", "employee_name"])
 
-    for ot in ot_types:
-        threshold = flt(ot.alert_threshold_percent)
-        cap = flt(ot.weekly_max_ot_hours if scope == "Weekly" else ot.quarterly_max_ot_hours)
-        if not threshold or not cap:
-            continue
+	for ot in ot_types:
+		threshold = flt(ot.alert_threshold_percent)
+		cap = flt(ot.weekly_max_ot_hours if scope == "Weekly" else ot.quarterly_max_ot_hours)
+		if not threshold or not cap:
+			continue
 
-        emails = _get_ot_type_recipients(ot.name)
-        if not emails:
-            continue
+		emails = _get_ot_type_recipients(ot.name)
+		if not emails:
+			continue
 
-        flagged = []
-        notified_marks = []
-        for emp in employees:
-            hours = _get_attendance_ot_hours(emp.name, from_date, to_date)
-            if not hours:
-                continue
-            pct = (hours / cap) * 100
-            if pct < threshold:
-                continue
-            if _already_notified(ot.name, scope, from_date, emp.name, stage="final"):
-                continue
-            notified_marks.append(emp.name)
-            flagged.append({
-                    "employee": emp.employee_name,
-                    "scope":    scope,
-                    "consumed": round(hours, 2),
-                    "cap":      cap,
-                    "percent":  round(pct, 1),
-                })
+		flagged = []
+		notified_marks = []
+		for emp in employees:
+			hours = _get_attendance_ot_hours(emp.name, from_date, to_date)
+			if not hours:
+				continue
+			pct = (hours / cap) * 100
+			if pct < threshold:
+				continue
+			if _already_notified(ot.name, scope, from_date, emp.name, stage="final"):
+				continue
+			notified_marks.append(emp.name)
+			flagged.append(
+				{
+					"employee": emp.employee_name,
+					"scope": scope,
+					"consumed": round(hours, 2),
+					"cap": cap,
+					"percent": round(pct, 1),
+				}
+			)
 
-        _send_digest(emails, ot.name, flagged, period_label=f"{scope} {from_date} to {to_date}")
-        for eid in notified_marks:
-            _mark_notified(ot.name, scope, from_date, to_date, eid, stage="final")
-        frappe.db.commit()
+		_send_digest(emails, ot.name, flagged, period_label=f"{scope} {from_date} to {to_date}")
+		for eid in notified_marks:
+			_mark_notified(ot.name, scope, from_date, to_date, eid, stage="final")
+		frappe.db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -262,7 +281,7 @@ def _run_threshold_check(scope, from_date, to_date):
 #         email = u if "@" in u else frappe.db.get_value("User", u, "email")
 #         if email:
 #             all_recipients.append(email)
-    
+
 #     if not all_recipients:
 #         return
 
@@ -291,37 +310,40 @@ def _run_threshold_check(scope, from_date, to_date):
 # Shared helpers
 # ---------------------------------------------------------------------------
 
+
 def _get_ot_type_recipients(ot_type_name):
-    """Get recipients for OT Type — resolves User to email automatically."""
-    rows = frappe.db.sql(
-        "SELECT user FROM `tabOT Alert Recipient` "
-        "WHERE parent = %s AND parenttype = 'Overtime Type'",
-        ot_type_name, as_dict=True,
-    )
-    emails = []
-    for r in rows:
-        if not r.user:
-            continue
-        # If already an email, use directly; else lookup User's email
-        email = r.user if "@" in r.user else frappe.db.get_value("User", r.user, "email")
-        if email:
-            emails.append(email)
-    return emails
+	"""Get recipients for OT Type — resolves User to email automatically."""
+	rows = frappe.db.sql(
+		"SELECT user FROM `tabOT Alert Recipient` WHERE parent = %s AND parenttype = 'Overtime Type'",
+		ot_type_name,
+		as_dict=True,
+	)
+	emails = []
+	for r in rows:
+		if not r.user:
+			continue
+		# If already an email, use directly; else lookup User's email
+		email = r.user if "@" in r.user else frappe.db.get_value("User", r.user, "email")
+		if email:
+			emails.append(email)
+	return emails
 
 
 def _send_digest(emails, ot_type_name, flagged, period_label=None):
-    header = f"<p>OT Threshold Digest for <b>{ot_type_name}</b> on {nowdate()}"
-    if period_label:
-        header += f" — <i>{period_label}</i>"
-    header += ".</p>"
-    if flagged:
-        rows = "".join([
-            f"<tr><td>{f['employee']}</td><td>{f['scope']}</td>"
-            f"<td>{f['consumed']}</td><td>{f['cap']}</td>"
-            f"<td><b>{f['percent']}%</b></td></tr>"
-            for f in flagged
-        ])
-        body = f"""
+	header = f"<p>OT Threshold Digest for <b>{ot_type_name}</b> on {nowdate()}"
+	if period_label:
+		header += f" — <i>{period_label}</i>"
+	header += ".</p>"
+	if flagged:
+		rows = "".join(
+			[
+				f"<tr><td>{f['employee']}</td><td>{f['scope']}</td>"
+				f"<td>{f['consumed']}</td><td>{f['cap']}</td>"
+				f"<td><b>{f['percent']}%</b></td></tr>"
+				for f in flagged
+			]
+		)
+		body = f"""
         <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;">
           <thead style="background:#f4f4f4;">
             <tr><th>Employee</th><th>Scope</th><th>Consumed</th><th>Cap</th><th>% Used</th></tr>
@@ -329,15 +351,17 @@ def _send_digest(emails, ot_type_name, flagged, period_label=None):
           <tbody>{rows}</tbody>
         </table>
         """
-        subject_suffix = f"{len(flagged)} flagged"
-    else:
-        body = "<p><b>No employees crossed the alert threshold in this window.</b></p>"
-        subject_suffix = "0 flagged"
-    frappe.sendmail(
-        recipients=emails,
-        subject=f"OT Threshold Digest [{ot_type_name}] - {nowdate()} ({subject_suffix})",
-        message=header + body,
-    )
+		subject_suffix = f"{len(flagged)} flagged"
+	else:
+		body = "<p><b>No employees crossed the alert threshold in this window.</b></p>"
+		subject_suffix = "0 flagged"
+	frappe.sendmail(
+		recipients=emails,
+		subject=f"OT Threshold Digest [{ot_type_name}] - {nowdate()} ({subject_suffix})",
+		message=header + body,
+	)
+
+
 # =========================================================
 # Miss Punch Notifications
 # =========================================================
@@ -356,8 +380,7 @@ Idempotency: last_run_date is stored on the Single doctype to prevent duplicate
 sends if the scheduler fires more than once in the target window.
 """
 
-import frappe
-from frappe.utils import add_days, today, now_datetime, get_datetime
+from frappe.utils import get_datetime, now_datetime, today
 
 
 def run_if_due():
@@ -386,9 +409,7 @@ def run_if_due():
 		raise
 	else:
 		# Only mark run on success so a failure can retry on the next hourly tick
-		frappe.db.set_value(
-			"Miss Punch Report Settings", None, "last_run_date", now, update_modified=False
-		)
+		frappe.db.set_value("Miss Punch Report Settings", None, "last_run_date", now, update_modified=False)
 		frappe.db.commit()
 
 
@@ -485,14 +506,14 @@ def send_employee_emails(records, date):
 			continue
 
 		message = f"""
-			<p>Hi {frappe.utils.escape_html(row.employee_name or '')},</p>
+			<p>Hi {frappe.utils.escape_html(row.employee_name or "")},</p>
 			<p>Our records show a <b>miss punch</b> on <b>{date}</b>:</p>
 			<table border="1" cellpadding="6" cellspacing="0"
 				style="border-collapse:collapse;">
 				<tr><th>Date</th><td>{date}</td></tr>
 				<tr><th>Check-In</th><td>{row.in_time or '<b style="color:#c0392b;">Missing</b>'}</td></tr>
 				<tr><th>Check-Out</th><td>{row.out_time or '<b style="color:#c0392b;">Missing</b>'}</td></tr>
-				<tr><th>Status</th><td>{row.status or '-'}</td></tr>
+				<tr><th>Status</th><td>{row.status or "-"}</td></tr>
 			</table>
 			<p>Please raise an Attendance Regularization request if this is incorrect.</p>
 			<p>Regards,<br>HR</p>
@@ -522,12 +543,12 @@ def send_consolidated_email(recipients, records, date, branches=None):
 			<tr>
 				<td>{i}</td>
 				<td>{frappe.utils.escape_html(r.employee)}</td>
-				<td>{frappe.utils.escape_html(r.employee_name or '')}</td>
-				<td>{frappe.utils.escape_html(r.branch or '-')}</td>
-				<td>{frappe.utils.escape_html(r.department or '-')}</td>
+				<td>{frappe.utils.escape_html(r.employee_name or "")}</td>
+				<td>{frappe.utils.escape_html(r.branch or "-")}</td>
+				<td>{frappe.utils.escape_html(r.department or "-")}</td>
 				<td>{r.in_time or '<span style="color:#c0392b;">Missing</span>'}</td>
 				<td>{r.out_time or '<span style="color:#c0392b;">Missing</span>'}</td>
-				<td>{r.status or '-'}</td>
+				<td>{r.status or "-"}</td>
 			</tr>
 			"""
 			for i, r in enumerate(records, 1)
