@@ -88,6 +88,8 @@ jobs:
       - name: Install
         working-directory: /home/runner/frappe-bench
         run: |
+          bench get-app --branch version-16 --resolve-deps erpnext
+          bench get-app --branch version-16 --resolve-deps hrms
           bench get-app frontier_hr $GITHUB_WORKSPACE
           bench setup requirements --dev
           bench new-site --db-root-password root --admin-password admin test_site
