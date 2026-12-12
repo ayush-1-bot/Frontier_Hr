@@ -26,6 +26,7 @@
 	"root": true,
 	"globals": {
 		"frappe": true,
+		"frontier_hr": true,
 		"Vue": true,
 		"SetVueGlobals": true,
 		"__": true,

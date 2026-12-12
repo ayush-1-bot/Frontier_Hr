@@ -39,7 +39,6 @@ from frontier_hr.overtime_extension.overrides.salary_slip import (
 )
 
 
-
 def _apply_sunday_deduction(doc):
 	"""Sunday Deduction Policy lives in company_hr_ext, which is not a
 	required app of frontier_hr. Where it is absent this is a no-op, so the

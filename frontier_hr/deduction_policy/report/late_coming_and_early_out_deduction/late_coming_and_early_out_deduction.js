@@ -26,7 +26,12 @@ frappe.query_reports["Late Coming and Early Out Deduction"] = {
 			reqd: 1,
 		},
 		{ fieldname: "employee", label: __("Employee"), fieldtype: "Link", options: "Employee" },
-		{ fieldname: "department", label: __("Department"), fieldtype: "Link", options: "Department" },
+		{
+			fieldname: "department",
+			label: __("Department"),
+			fieldtype: "Link",
+			options: "Department",
+		},
 		{ fieldname: "branch", label: __("Branch"), fieldtype: "Link", options: "Branch" },
 		{ fieldname: "shift", label: __("Shift"), fieldtype: "Link", options: "Shift Type" },
 		{
@@ -48,7 +53,9 @@ frappe.query_reports["Late Coming and Early Out Deduction"] = {
 		value = default_formatter(value, row, column, data);
 
 		if (column.fieldname === "mode" && data) {
-			const colour = { Deducted: "red", "Report Only": "orange", "Within Grace": "green" }[data.mode];
+			const colour = { Deducted: "red", "Report Only": "orange", "Within Grace": "green" }[
+				data.mode
+			];
 			return `<span class="indicator-pill ${colour}">${__(data.mode)}</span>`;
 		}
 

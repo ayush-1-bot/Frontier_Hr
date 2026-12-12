@@ -35,9 +35,11 @@ repos:
     hooks:
       - id: prettier
         types_or: [javascript, vue, scss]
-        # Ignore any files that might contain jinja / bundles
+        # Ignore any files that might contain jinja / bundles, and the vendored
+        # hrms frontend -- reformatting it would conflict with every upstream merge.
         exclude: |
             (?x)^(
+                frontend/.*|
                 frontier_hr/public/dist/.*|
                 .*node_modules.*|
                 .*boilerplate.*|
@@ -52,9 +54,11 @@ repos:
       - id: eslint
         types_or: [javascript]
         args: ['--quiet']
-        # Ignore any files that might contain jinja / bundles
+        # Ignore any files that might contain jinja / bundles, and the vendored
+        # hrms frontend -- reformatting it would conflict with every upstream merge.
         exclude: |
             (?x)^(
+                frontend/.*|
                 frontier_hr/public/dist/.*|
                 cypress/.*|
                 .*node_modules.*|

@@ -27,10 +27,21 @@ frappe.query_reports["Overtime Summary"] = {
 			label: __("Month"),
 			fieldtype: "Select",
 			options: [
-				"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-				"Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+				"Jan",
+				"Feb",
+				"Mar",
+				"Apr",
+				"May",
+				"Jun",
+				"Jul",
+				"Aug",
+				"Sep",
+				"Oct",
+				"Nov",
+				"Dec",
 			].join("\n"),
-			default: frappe.datetime.str_to_obj(frappe.datetime.get_today())
+			default: frappe.datetime
+				.str_to_obj(frappe.datetime.get_today())
 				.toLocaleString("en-US", { month: "short" }),
 			depends_on: "eval:doc.view_by=='Day'",
 			mandatory_depends_on: "eval:doc.view_by=='Day'",
@@ -105,8 +116,9 @@ frappe.query_reports["Overtime Summary"] = {
 			fieldtype: "MultiSelectList",
 			default: ["Present", "Half Day", "Work From Home"],
 			get_data: function () {
-				return ["Present", "Absent", "Half Day", "Work From Home", "On Leave"]
-					.map((v) => ({ value: v, description: "" }));
+				return ["Present", "Absent", "Half Day", "Work From Home", "On Leave"].map(
+					(v) => ({ value: v, description: "" })
+				);
 			},
 		},
 	],

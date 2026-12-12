@@ -27,25 +27,25 @@
 </template>
 
 <script setup>
-import { computed, inject } from "vue"
-import { Badge, FeatherIcon } from "frappe-ui"
-import dayjs from "dayjs"
+import { computed, inject } from "vue";
+import { Badge, FeatherIcon } from "frappe-ui";
+import dayjs from "dayjs";
 
-import ListItem from "@/components/ListItem.vue"
-import LeaveIcon from "@/components/icons/LeaveIcon.vue"
-import { getTimeRange } from "@/data/shortLeave"
+import ListItem from "@/components/ListItem.vue";
+import LeaveIcon from "@/components/icons/LeaveIcon.vue";
+import { getTimeRange } from "@/data/shortLeave";
 
-const __ = inject("$translate")
+const __ = inject("$translate");
 const props = defineProps({
 	doc: { type: Object },
 	workflowStateField: { type: String, required: false },
 	isTeamRequest: { type: Boolean, default: false },
-})
+});
 
-const status = computed(() => (props.doc.docstatus ? "Submitted" : "Draft"))
+const status = computed(() => (props.doc.docstatus ? "Submitted" : "Draft"));
 
 const colorMap = {
 	Draft: "gray",
 	Submitted: "blue",
-}
+};
 </script>

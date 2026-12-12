@@ -16,10 +16,10 @@ settled against leave or working hours is never charged twice while still
 being visible.
 """
 
-import frappe
-from frappe import _
 from datetime import timedelta
 
+import frappe
+from frappe import _
 from frappe.utils import cint, flt, format_duration, get_datetime, getdate
 
 from frontier_hr.short_leave.api import bulk_balance
@@ -52,11 +52,21 @@ def _columns(filters):
 		return {"label": label, "fieldname": fieldname, "fieldtype": "Data", "width": width}
 
 	columns = [
-		{"label": _("Employee"), "fieldname": "employee", "fieldtype": "Link",
-		 "options": "Employee", "width": 130},
+		{
+			"label": _("Employee"),
+			"fieldname": "employee",
+			"fieldtype": "Link",
+			"options": "Employee",
+			"width": 130,
+		},
 		{"label": _("Employee Name"), "fieldname": "employee_name", "fieldtype": "Data", "width": 180},
-		{"label": _("Department"), "fieldname": "department", "fieldtype": "Link",
-		 "options": "Department", "width": 150},
+		{
+			"label": _("Department"),
+			"fieldname": "department",
+			"fieldtype": "Link",
+			"options": "Department",
+			"width": 150,
+		},
 		{"label": _("Net Adjustment"), "fieldname": "net_adjustment", "fieldtype": "HTML", "width": 150},
 		duration(_("Late Coming"), "gross_late_display"),
 		duration(_("Already Deducted"), "deducted_display"),
@@ -70,14 +80,25 @@ def _columns(filters):
 		columns.append(duration(_("Short Leave Applied"), "short_leave_display", 150))
 
 	columns += [
-		{"label": _("Short Leave Left"), "fieldname": "short_leave_remaining",
-		 "fieldtype": "Float", "precision": 2, "width": 130},
+		{
+			"label": _("Short Leave Left"),
+			"fieldname": "short_leave_remaining",
+			"fieldtype": "Float",
+			"precision": 2,
+			"width": 130,
+		},
 		duration(_("Short Leave Left (Hours)"), "short_leave_remaining_display", 170),
 		{"label": _("Days"), "fieldname": "days", "fieldtype": "Float", "precision": 1, "width": 70},
 		{"label": _("One Punch"), "fieldname": "inferred_days", "fieldtype": "Int", "width": 110},
 		{"label": _("Skipped"), "fieldname": "skipped_days", "fieldtype": "Int", "width": 90},
-		{"label": _("Company"), "fieldname": "company", "fieldtype": "Link",
-		 "options": "Company", "width": 140, "hidden": 1},
+		{
+			"label": _("Company"),
+			"fieldname": "company",
+			"fieldtype": "Link",
+			"options": "Company",
+			"width": 140,
+			"hidden": 1,
+		},
 	]
 	return columns
 
@@ -92,13 +113,27 @@ def _attendance_rows(filters):
 		.left_join(emp)
 		.on(emp.name == att.employee)
 		.select(
-			att.name, att.employee, att.employee_name, att.department, att.company,
-			att.attendance_date, att.status, att.shift, att.in_time, att.out_time,
-			att.custom_late_coming_minutes, att.custom_late_coming_raw_minutes,
-			att.custom_early_out_minutes, att.custom_early_out_raw_minutes,
-			att.custom_early_ot_minutes, att.custom_late_ot_minutes,
-			att.custom_deduction_minutes, att.custom_deduction_report_only,
-			att.custom_short_leave_hours, att.working_hours, att.leave_type,
+			att.name,
+			att.employee,
+			att.employee_name,
+			att.department,
+			att.company,
+			att.attendance_date,
+			att.status,
+			att.shift,
+			att.in_time,
+			att.out_time,
+			att.custom_late_coming_minutes,
+			att.custom_late_coming_raw_minutes,
+			att.custom_early_out_minutes,
+			att.custom_early_out_raw_minutes,
+			att.custom_early_ot_minutes,
+			att.custom_late_ot_minutes,
+			att.custom_deduction_minutes,
+			att.custom_deduction_report_only,
+			att.custom_short_leave_hours,
+			att.working_hours,
+			att.leave_type,
 		)
 		.where(
 			(att.docstatus == 1)
@@ -115,10 +150,7 @@ def _attendance_rows(filters):
 	# A Half Day is kept for one figure only: the hours worked past the half
 	# day's own minimum, which the day never credits. Its late and early
 	# figures stay out, as before.
-	query = query.where(
-		(att.status != "Absent")
-		| (att.in_time.isnotnull() & att.out_time.isnull())
-	)
+	query = query.where((att.status != "Absent") | (att.in_time.isnotnull() & att.out_time.isnull()))
 
 	for field, column in (
 		("company", att.company),
@@ -201,10 +233,16 @@ def _shift_clocks(names):
 	shift = frappe.qb.DocType("Shift Type")
 	rows = (
 		frappe.qb.from_(shift)
-		.select(shift.name, shift.start_time, shift.end_time,
-		        shift.enable_late_entry_marking, shift.late_entry_grace_period,
-		        shift.enable_early_exit_marking, shift.early_exit_grace_period,
-		        shift.working_hours_threshold_for_absent)
+		.select(
+			shift.name,
+			shift.start_time,
+			shift.end_time,
+			shift.enable_late_entry_marking,
+			shift.late_entry_grace_period,
+			shift.enable_early_exit_marking,
+			shift.early_exit_grace_period,
+			shift.working_hours_threshold_for_absent,
+		)
 		.where(shift.name.isin(names))
 	).run(as_dict=True)
 	return {row.name: row for row in rows}
@@ -228,17 +266,21 @@ def _place_single_punch(row, clock, grace):
 		end += timedelta(days=1)
 
 	punch = get_datetime(row.in_time)
-	minutes = lambda delta: max(int(round(delta.total_seconds() / 60.0)), 0)
+
+	def minutes(delta):
+		return max(round(delta.total_seconds() / 60.0), 0)
 
 	if abs(punch - start) <= abs(punch - end):
 		# Nearer the start of the shift: an arrival.
-		allowance = cint(clock.late_entry_grace_period) if (
-			grace and cint(clock.enable_late_entry_marking)) else 0
+		allowance = (
+			cint(clock.late_entry_grace_period) if (grace and cint(clock.enable_late_entry_marking)) else 0
+		)
 		return max(minutes(punch - start) - allowance, 0), 0, minutes(start - punch), 0
 
 	# Nearer the end: a departure.
-	allowance = cint(clock.early_exit_grace_period) if (
-		grace and cint(clock.enable_early_exit_marking)) else 0
+	allowance = (
+		cint(clock.early_exit_grace_period) if (grace and cint(clock.enable_early_exit_marking)) else 0
+	)
 	return 0, max(minutes(end - punch) - allowance, 0), 0, minutes(punch - end)
 
 
@@ -260,7 +302,7 @@ def _uncredited_minutes(row, clock):
 	minimum = flt(clock.working_hours_threshold_for_absent)
 	if minimum <= 0:
 		return 0
-	return max(int(round((flt(row.working_hours) - minimum) * 60.0)), 0)
+	return max(round((flt(row.working_hours) - minimum) * 60.0), 0)
 
 
 def _aggregate(filters):
@@ -279,10 +321,19 @@ def _aggregate(filters):
 		bucket = totals.get(row.employee)
 		if bucket is None:
 			bucket = totals[row.employee] = frappe._dict(
-				employee=row.employee, employee_name=row.employee_name,
-				department=row.department, company=row.company,
-				gross_late=0, deducted=0, early_out=0, early_entry=0, late_exit=0,
-				short_leave_minutes=0, days=0, skipped_days=0, inferred_days=0,
+				employee=row.employee,
+				employee_name=row.employee_name,
+				department=row.department,
+				company=row.company,
+				gross_late=0,
+				deducted=0,
+				early_out=0,
+				early_entry=0,
+				late_exit=0,
+				short_leave_minutes=0,
+				days=0,
+				skipped_days=0,
+				inferred_days=0,
 				half_days=0,
 			)
 
@@ -322,9 +373,7 @@ def _aggregate(filters):
 		bucket.gross_late += cint(
 			row.custom_late_coming_minutes if grace else row.custom_late_coming_raw_minutes
 		)
-		bucket.early_out += cint(
-			row.custom_early_out_minutes if grace else row.custom_early_out_raw_minutes
-		)
+		bucket.early_out += cint(row.custom_early_out_minutes if grace else row.custom_early_out_raw_minutes)
 		bucket.early_entry += cint(row.custom_early_ot_minutes)
 		bucket.late_exit += cint(row.custom_late_ot_minutes)
 		# Report Only records what it would have taken but takes nothing, so it
@@ -358,9 +407,7 @@ def _attach_short_leave(rows, filters):
 		# Rounded to the minute: remaining * hours_per_short_leave is a float,
 		# and the stray seconds it leaves read as false precision on a quota
 		# nobody counts in seconds.
-		row.short_leave_remaining_minutes = (
-			round(flt(balance.remaining_hours) * 60.0) if balance else 0
-		)
+		row.short_leave_remaining_minutes = round(flt(balance.remaining_hours) * 60.0) if balance else 0
 		row.short_leave_period_end = balance.period_end if balance else None
 
 
@@ -374,9 +421,11 @@ def _attach_totals(rows, filters):
 		# Time given back, less time owed. Short leave counts only when asked
 		# for, which is what the filter is.
 		net = (
-			row.early_entry + row.late_exit
+			row.early_entry
+			+ row.late_exit
 			+ (row.short_leave_minutes if include_short_leave else 0)
-			- row.net_late - row.early_out
+			- row.net_late
+			- row.early_out
 		)
 
 		row.gross_late_display = _duration(row.gross_late)
@@ -397,7 +446,7 @@ def _duration(minutes):
 	format_duration answers "" for zero, which in a table reads as a figure
 	that was never worked out rather than one that came to nothing.
 	"""
-	seconds = int(round(flt(minutes) * 60))
+	seconds = round(flt(minutes) * 60)
 	return format_duration(seconds) if seconds else "0m"
 
 
@@ -414,16 +463,28 @@ def _summary(rows):
 
 	summary = [
 		{"label": _("Employees"), "value": len(rows), "datatype": "Int"},
-		{"label": _("Late Outstanding"), "value": _duration(owed), "datatype": "Data",
-		 "indicator": "Red" if owed else "Green"},
-		{"label": _("Already Deducted"), "value": _duration(settled), "datatype": "Data",
-		 "indicator": "Blue"},
+		{
+			"label": _("Late Outstanding"),
+			"value": _duration(owed),
+			"datatype": "Data",
+			"indicator": "Red" if owed else "Green",
+		},
+		{
+			"label": _("Already Deducted"),
+			"value": _duration(settled),
+			"datatype": "Data",
+			"indicator": "Blue",
+		},
 	]
 	if skipped:
 		# Not a footnote: every skipped day is an Attendance row somebody has
 		# to repair, and it is invisible in the table by design.
-		summary.append({
-			"label": _("Days Skipped ({0})").format(UNPLACEABLE),
-			"value": skipped, "datatype": "Int", "indicator": "Orange",
-		})
+		summary.append(
+			{
+				"label": _("Days Skipped ({0})").format(UNPLACEABLE),
+				"value": skipped,
+				"datatype": "Int",
+				"indicator": "Orange",
+			}
+		)
 	return summary

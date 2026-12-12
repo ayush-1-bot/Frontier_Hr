@@ -257,4 +257,3 @@ def fix_delayed_sync_attendance(shift: str, attendance_names: list[str] | str) -
 	reprocess_message = shift_doc.process_auto_attendance(is_manually_triggered=True)
 
 	return {"cancelled": cancelled, "reprocess_message": reprocess_message}
-

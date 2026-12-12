@@ -33,6 +33,5 @@ def execute():
 		frappe.db.set_value(DOCTYPE, policy, "shift_type", shifts[0], update_modified=False)
 		if len(shifts) > 1:
 			logger.info(
-				f"{DOCTYPE} {policy}: kept shift {shifts[0]}, "
-				f"no longer applies to {', '.join(shifts[1:])}"
+				f"{DOCTYPE} {policy}: kept shift {shifts[0]}, no longer applies to {', '.join(shifts[1:])}"
 			)

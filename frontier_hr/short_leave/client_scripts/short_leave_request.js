@@ -13,7 +13,7 @@ frappe.ui.form.on("Short Leave Request", {
 			"Employee",
 			{ user_id: frappe.session.user, status: "Active" },
 			"name",
-			(r) => r && r.name && frm.set_value("employee", r.name),
+			(r) => r && r.name && frm.set_value("employee", r.name)
 		);
 	},
 
@@ -34,7 +34,7 @@ function show_balance(frm) {
 			if (!b) {
 				frm.dashboard.set_headline(
 					__("No Short Leave Policy covers this employee on this date."),
-					"orange",
+					"orange"
 				);
 				return;
 			}
@@ -46,7 +46,7 @@ function show_balance(frm) {
 					frappe.datetime.str_to_user(b.period_start),
 					frappe.datetime.str_to_user(b.period_end),
 				]),
-				b.remaining > 0 ? "blue" : "orange",
+				b.remaining > 0 ? "blue" : "orange"
 			);
 		},
 	});

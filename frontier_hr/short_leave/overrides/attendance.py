@@ -17,13 +17,13 @@ unapproved lateness -- the employee would spend a short leave AND lose pay for
 the same two hours.
 """
 
+from datetime import datetime
+
 import frappe
 from frappe.utils import cint, flt, get_time, getdate
 
 from frontier_hr.overtime_extension.overrides.attendance import _resolve_shift_name, _worked_hours
 from frontier_hr.short_leave.api import approved_requests, resolve_policy
-
-from datetime import datetime
 
 
 def _overlap_minutes(start, end, window_start, window_end):
@@ -112,7 +112,8 @@ def promote_status(doc, method=None):
 		return
 
 	absent_below, half_day_below = frappe.get_cached_value(
-		"Shift Type", shift,
+		"Shift Type",
+		shift,
 		["working_hours_threshold_for_absent", "working_hours_threshold_for_half_day"],
 	)
 	covered = _worked_hours(doc) + hours

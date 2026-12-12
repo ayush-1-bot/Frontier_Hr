@@ -18,7 +18,10 @@ frontier_hr.CalendarDashboard = class CalendarDashboard {
 		this.page = page;
 		this.cfg = cfg;
 		this.events = [];
-		this.refresh = frappe.utils.debounce(() => this.calendar && this.calendar.refetchEvents(), 300);
+		this.refresh = frappe.utils.debounce(
+			() => this.calendar && this.calendar.refetchEvents(),
+			300
+		);
 		this.realtime_handler = (data) => data && data.doctype === cfg.doctype && this.refresh();
 		this.make_filters();
 		this.make_layout();
@@ -43,7 +46,10 @@ frontier_hr.CalendarDashboard = class CalendarDashboard {
 			fieldtype: "Select",
 			options: [
 				{ value: "", label: __("All Statuses") },
-				...Object.entries(this.cfg.statuses).map(([value, s]) => ({ value, label: s.label })),
+				...Object.entries(this.cfg.statuses).map(([value, s]) => ({
+					value,
+					label: s.label,
+				})),
 			],
 		};
 		const defs = [
@@ -54,7 +60,10 @@ frontier_hr.CalendarDashboard = class CalendarDashboard {
 		];
 		this.filters = {};
 		for (const d of defs)
-			this.filters[d.fieldname] = this.page.add_field({ ...d, change: () => this.on_filter_change(d.fieldname) });
+			this.filters[d.fieldname] = this.page.add_field({
+				...d,
+				change: () => this.on_filter_change(d.fieldname),
+			});
 	}
 
 	get_filters() {
@@ -158,7 +167,8 @@ frontier_hr.CalendarDashboard = class CalendarDashboard {
 			callback: (r) => {
 				const { events, summary } = r.message;
 				this.events = events;
-				for (const [k, v] of Object.entries(summary)) this.$body.find(`[data-value="${k}"]`).text(v);
+				for (const [k, v] of Object.entries(summary))
+					this.$body.find(`[data-value="${k}"]`).text(v);
 				success(events.flatMap((e) => this.to_events(e)));
 			},
 			error: failure,
@@ -180,7 +190,8 @@ frontier_hr.CalendarDashboard = class CalendarDashboard {
 		});
 		if (!this.cfg.split_days) return [ev(e.from_date, e.to_date)];
 		const out = [];
-		for (let d = e.from_date; d <= e.to_date; d = frappe.datetime.add_days(d, 1)) out.push(ev(d, d, d));
+		for (let d = e.from_date; d <= e.to_date; d = frappe.datetime.add_days(d, 1))
+			out.push(ev(d, d, d));
 		return out;
 	}
 
@@ -190,7 +201,10 @@ frontier_hr.CalendarDashboard = class CalendarDashboard {
 			...this.cfg.columns,
 			[
 				__("Status"),
-				(e) => `<span class="indicator-pill ${this.status(e).indicator}">${this.status(e).label}</span>`,
+				(e) =>
+					`<span class="indicator-pill ${this.status(e).indicator}">${
+						this.status(e).label
+					}</span>`,
 			],
 		];
 		const d = new frappe.ui.Dialog({
@@ -205,7 +219,9 @@ frontier_hr.CalendarDashboard = class CalendarDashboard {
 					<tbody>${rows
 						.map(
 							(e) =>
-								`<tr data-name="${frappe.utils.escape_html(e.name)}" style="cursor:pointer">${cols
+								`<tr data-name="${frappe.utils.escape_html(
+									e.name
+								)}" style="cursor:pointer">${cols
 									.map(([, fn]) => `<td>${fn(e, date)}</td>`)
 									.join("")}</tr>`
 						)
@@ -231,7 +247,9 @@ frontier_hr.CalendarDashboard = class CalendarDashboard {
 	// common day-dialog cell: employee name + id
 	static employee_cell(e) {
 		const esc = frappe.utils.escape_html;
-		return `<a>${esc(e.employee_name)}</a><div class="text-muted small">${esc(e.employee)}</div>`;
+		return `<a>${esc(e.employee_name)}</a><div class="text-muted small">${esc(
+			e.employee
+		)}</div>`;
 	}
 };
 

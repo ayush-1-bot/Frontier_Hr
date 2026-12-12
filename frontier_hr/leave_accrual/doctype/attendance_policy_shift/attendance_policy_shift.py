@@ -11,4 +11,5 @@ class AttendancePolicyShift(Document):
 	doctype with a single Link field, and both policies pin shifts the same
 	way, so a second identical doctype would only have to be kept in step.
 	"""
+
 	pass

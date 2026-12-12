@@ -70,7 +70,10 @@ frontier_hr.delayed_attendance_fix.show_dialog = function (frm) {
 	});
 
 	dialog.disable_primary_action();
-	dialog.set_value("results", `<div class="text-muted">${__("Click Scan to find broken records.")}</div>`);
+	dialog.set_value(
+		"results",
+		`<div class="text-muted">${__("Click Scan to find broken records.")}</div>`
+	);
 	dialog.show();
 
 	let last_rows = [];
@@ -119,7 +122,12 @@ frontier_hr.delayed_attendance_fix.show_dialog = function (frm) {
 		const status_options =
 			`<option value="">${__("All Statuses")}</option>` +
 			statuses
-				.map((s) => `<option value="${frappe.utils.escape_html(s)}">${frappe.utils.escape_html(s)}</option>`)
+				.map(
+					(s) =>
+						`<option value="${frappe.utils.escape_html(s)}">${frappe.utils.escape_html(
+							s
+						)}</option>`
+				)
 				.join("");
 
 		const rows_html = rows
@@ -128,7 +136,9 @@ frontier_hr.delayed_attendance_fix.show_dialog = function (frm) {
 				return `
 					<tr class="${locked ? "text-muted" : ""}" data-status="${frappe.utils.escape_html(d.status)}">
 						<td>
-							<input type="checkbox" class="row-check" data-attendance="${frappe.utils.escape_html(d.attendance)}"
+							<input type="checkbox" class="row-check" data-attendance="${frappe.utils.escape_html(
+								d.attendance
+							)}"
 								${locked ? "disabled" : "checked"}>
 						</td>
 						<td>${frappe.utils.escape_html(d.employee_name || d.employee)}</td>
@@ -170,12 +180,15 @@ frontier_hr.delayed_attendance_fix.show_dialog = function (frm) {
 		function update_visible_count() {
 			const visible = $wrapper.find("tbody tr:visible").length;
 			const checked = $wrapper.find("tbody tr:visible input.row-check:checked").length;
-			$wrapper.find(".visible-count").text(__("{0} visible, {1} selected", [visible, checked]));
+			$wrapper
+				.find(".visible-count")
+				.text(__("{0} visible, {1} selected", [visible, checked]));
 		}
 
 		function sync_select_all() {
 			const $visible = $wrapper.find("tbody tr:visible input.row-check:not(:disabled)");
-			const all_checked = $visible.length > 0 && $visible.filter(":checked").length === $visible.length;
+			const all_checked =
+				$visible.length > 0 && $visible.filter(":checked").length === $visible.length;
 			$wrapper.find(".select-all").prop("checked", all_checked);
 		}
 
@@ -191,7 +204,9 @@ frontier_hr.delayed_attendance_fix.show_dialog = function (frm) {
 
 		$wrapper.find(".select-all").on("change", function () {
 			const checked = $(this).prop("checked");
-			$wrapper.find("tbody tr:visible input.row-check:not(:disabled)").prop("checked", checked);
+			$wrapper
+				.find("tbody tr:visible input.row-check:not(:disabled)")
+				.prop("checked", checked);
 			update_visible_count();
 		});
 
@@ -222,7 +237,9 @@ frontier_hr.delayed_attendance_fix.show_dialog = function (frm) {
 		}
 
 		frappe.confirm(
-			__("Cancel and reprocess {0} attendance record(s)? This cannot be undone.", [selected.length]),
+			__("Cancel and reprocess {0} attendance record(s)? This cannot be undone.", [
+				selected.length,
+			]),
 			() => {
 				frappe.call({
 					method: "frontier_hr.delayed_attendance_fix.api.fix_delayed_sync_attendance",

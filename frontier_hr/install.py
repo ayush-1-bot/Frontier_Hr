@@ -56,7 +56,10 @@ def ensure_accrual_permlevel_perms():
 			add_permission("Employee", role, ACCRUAL_PERMLEVEL, "read")
 
 		update_permission_property(
-			"Employee", role, ACCRUAL_PERMLEVEL, "write",
+			"Employee",
+			role,
+			ACCRUAL_PERMLEVEL,
+			"write",
 			1 if role in ACCRUAL_WRITE_ROLES else 0,
 		)
 
