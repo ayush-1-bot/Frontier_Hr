@@ -261,6 +261,26 @@ def _resync_submitted(attendance):
 	post_leave_ledger(attendance)
 
 
+def recalculate_days(names):
+	"""Resync submitted Attendance rows under the rule in force now.
+
+	A day keeps the figures of the rule that judged it: changing the grace on
+	the Shift Type, or a setting on the policy, never reaches rows already
+	saved. Each row gets its own savepoint so one bad day does not throw the
+	rest away.
+	"""
+	for name in names:
+		attendance = frappe.get_doc("Attendance", name)
+		if attendance.docstatus != 1:
+			continue
+		try:
+			frappe.db.savepoint("recalculate_day")
+			_resync_submitted(attendance)
+		except Exception:
+			frappe.db.rollback(save_point="recalculate_day")
+			frappe.log_error(title=f"Deduction recalculate failed: {name}")
+
+
 def cancel_leave_ledger(doc, method=None):
 	"""Delete this row's ledger entries, as hrms does for a Leave Application.
 

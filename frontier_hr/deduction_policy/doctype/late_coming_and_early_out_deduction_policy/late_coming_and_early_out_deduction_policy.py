@@ -6,7 +6,7 @@ from itertools import pairwise
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt
+from frappe.utils import flt, getdate
 
 
 class LateComingandEarlyOutDeductionPolicy(Document):
@@ -25,6 +25,43 @@ class LateComingandEarlyOutDeductionPolicy(Document):
 		if self.shift_type or not self.get("shift_types"):
 			return
 		self.shift_type = self.shift_types[0].shift_type
+
+	@frappe.whitelist(methods=["POST"])
+	def recalculate_attendance(self, from_date: str, to_date: str) -> dict:
+		"""Push the current rule over Attendance already judged in this range.
+
+		Needed because the figures are stored on the row: a day saved under the
+		old grace keeps the old numbers, so the report and the digest keep
+		showing them until the day is judged again.
+		"""
+		self.check_permission("write")
+
+		from_date, to_date = getdate(from_date), getdate(to_date)
+		if from_date > to_date:
+			frappe.throw(_("From Date must not be after To Date."))
+
+		filters = {"docstatus": 1, "attendance_date": ["between", [from_date, to_date]]}
+		if self.company:
+			filters["company"] = self.company
+		if self.shift_type:
+			filters["shift"] = self.shift_type
+
+		names = [
+			row.name
+			for row in frappe.get_all(
+				"Attendance", filters=filters, fields=["name"], order_by="attendance_date"
+			)
+		]
+		if not names:
+			frappe.throw(_("No submitted Attendance in that range."))
+
+		frappe.enqueue(
+			"frontier_hr.deduction_policy.overrides.attendance.recalculate_days",
+			queue="long",
+			timeout=3600,
+			names=names,
+		)
+		return {"queued": len(names)}
 
 	def validate_slabs(self):
 		"""Reject overlapping or reversed ranges: they would make the deduction
