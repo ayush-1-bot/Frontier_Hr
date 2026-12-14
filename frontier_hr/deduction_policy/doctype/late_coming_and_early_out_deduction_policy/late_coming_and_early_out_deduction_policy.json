@@ -127,7 +127,6 @@
   {
    "default": "0",
    "description": "From the Shift Type. Counts only while its Enable Late Entry Marking is on.",
-   "fetch_from": "shift_type.late_entry_grace_period",
    "fieldname": "late_grace_minutes",
    "fieldtype": "Int",
    "label": "Late Coming Grace (Minutes)",
@@ -141,7 +140,6 @@
   {
    "default": "0",
    "description": "From the Shift Type. Counts only while its Enable Early Exit Marking is on.",
-   "fetch_from": "shift_type.early_exit_grace_period",
    "fieldname": "early_grace_minutes",
    "fieldtype": "Int",
    "label": "Early Out Grace (Minutes)",
@@ -235,7 +233,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-14 12:00:00.000000",
+ "modified": "2026-12-14 12:30:00.000000",
  "modified_by": "Administrator",
  "module": "Deduction Policy",
  "name": "Late Coming and Early Out Deduction Policy",
