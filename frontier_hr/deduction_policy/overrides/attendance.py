@@ -26,7 +26,6 @@ from frontier_hr.overtime_extension.overrides.attendance import (
 	_get_shift_settings,
 	apply_buffer_logic,
 )
-from frontier_hr.policy_scope import pinned_shifts
 
 # No punch pair to judge. Half Day has one and can be late, so it is excluded.
 NO_PUNCH_STATUSES = ("Absent", "On Leave")
