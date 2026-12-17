@@ -46,9 +46,12 @@ LINES = [
 	("Late Exit", "late_exit_display"),
 ]
 
-# Shown only when the settings ask for it: a balance is a figure an employee
-# acts on, so HR decides whether to put it in front of them.
+# The quota left over. Which of the two it is depends on whether it was counted
+# in the net: once it is in there, the line is a balance HR chooses to show;
+# while it is not, it is time the employee still has and the mail would
+# otherwise never mention.
 SHORT_LEAVE_LINE = ("Short Leave Left (Hours)", "short_leave_remaining_display")
+PENDING_SHORT_LEAVE_LINE = ("Pending Short Leave", "short_leave_remaining_display")
 
 
 def run_if_due():
@@ -254,8 +257,13 @@ def _body(settings, row, context, start, end):
 		return "".join(parts)
 
 	lines = list(LINES)
-	if cint(settings.show_short_leave_balance):
-		lines.append(SHORT_LEAVE_LINE)
+	if _short_leave_applies(settings, end):
+		# Already inside the net figure, so the line is a balance and optional.
+		if cint(settings.show_short_leave_balance):
+			lines.append(SHORT_LEAVE_LINE)
+	else:
+		# Not counted anywhere else, so it is shown on its own rather than lost.
+		lines.append(PENDING_SHORT_LEAVE_LINE)
 
 	cells = "".join(
 		"<tr><td style='padding:4px 12px 4px 0'>{0}</td>"

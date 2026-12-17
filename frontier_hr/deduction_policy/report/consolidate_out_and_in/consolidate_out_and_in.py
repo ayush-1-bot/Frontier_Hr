@@ -76,18 +76,22 @@ def _columns(filters):
 		duration(_("Late Exit"), "late_exit_display"),
 	]
 
-	if cint(filters.get("include_short_leave")):
+	applied = cint(filters.get("include_short_leave"))
+	if applied:
 		columns.append(duration(_("Short Leave Applied"), "short_leave_display", 150))
 
+	# The same figure under two names: once it is in the net it is a balance,
+	# and while it is not it is quota still owed to the employee.
+	remaining_label = _("Short Leave Left") if applied else _("Pending Short Leave")
 	columns += [
 		{
-			"label": _("Short Leave Left"),
+			"label": remaining_label,
 			"fieldname": "short_leave_remaining",
 			"fieldtype": "Float",
 			"precision": 2,
 			"width": 130,
 		},
-		duration(_("Short Leave Left (Hours)"), "short_leave_remaining_display", 170),
+		duration(f"{remaining_label} ({_('Hours')})", "short_leave_remaining_display", 170),
 		{"label": _("Days"), "fieldname": "days", "fieldtype": "Float", "precision": 1, "width": 70},
 		{"label": _("One Punch"), "fieldname": "inferred_days", "fieldtype": "Int", "width": 110},
 		{"label": _("Skipped"), "fieldname": "skipped_days", "fieldtype": "Int", "width": 90},
