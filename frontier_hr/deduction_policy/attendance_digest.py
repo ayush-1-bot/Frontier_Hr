@@ -131,7 +131,7 @@ def send_digest(kind, settings=None):
 		"from_date": start,
 		"to_date": end,
 		"consider_grace_period": cint(settings.consider_grace_period),
-		"include_short_leave": cint(settings.include_short_leave),
+		"include_short_leave": _short_leave_applies(settings, end),
 	}
 	if settings.company:
 		filters["company"] = settings.company
@@ -151,6 +151,21 @@ def send_digest(kind, settings=None):
 
 	frappe.logger().info(f"Attendance Digest ({kind}): mailed {sent} of {len(rows)} employees for {label}")
 	return sent
+
+
+def _short_leave_applies(settings, end):
+	"""Whether the unspent short leave counts in this mail's net figure.
+
+	The quota is a monthly one. Counting what is left of it in a weekly mail
+	shows the same hours again every week, and shows them before the month has
+	had the chance to spend them. With this on, only a mail whose period ends
+	the month settles it.
+	"""
+	if not cint(settings.include_short_leave):
+		return 0
+	if not cint(settings.short_leave_at_month_end_only):
+		return 1
+	return 1 if getdate(end) == get_last_day(end) else 0
 
 
 def _audience(kind, settings):
