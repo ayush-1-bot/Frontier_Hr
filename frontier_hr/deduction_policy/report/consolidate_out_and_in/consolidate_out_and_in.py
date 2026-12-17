@@ -285,17 +285,20 @@ def _was_judged(row):
 
 
 def _measure_punches(row, clock, grace):
-	"""Late coming and early going read straight off the punches.
+	"""The day's four figures read straight off the punches.
 
-	Used for a day no deduction policy judged: the stored figures are zero
-	there, and a zero would read as "on time". How late somebody came is a
-	fact of the clock, not of whether anybody chose to deduct for it.
+	Returns (late, early_out, early_entry, late_exit). Used for a day nothing
+	measured: the stored figures are zero there, and a zero would read as "on
+	time". How late somebody came, and how long they stayed, are facts of the
+	clock, not of whether anybody chose to deduct or to pay for them.
 	"""
 	window = _shift_window(row, clock)
 	if not window or not row.in_time or not row.out_time:
-		return 0, 0
+		return 0, 0, 0, 0
 
 	start, end = window
+	punch_in = get_datetime(row.in_time)
+	punch_out = get_datetime(row.out_time)
 
 	def minutes(delta):
 		return max(round(delta.total_seconds() / 60.0), 0)
@@ -306,9 +309,12 @@ def _measure_punches(row, clock, grace):
 	early_allowance = (
 		cint(clock.early_exit_grace_period) if (grace and cint(clock.enable_early_exit_marking)) else 0
 	)
-	late = max(minutes(get_datetime(row.in_time) - start) - late_allowance, 0)
-	early_out = max(minutes(end - get_datetime(row.out_time)) - early_allowance, 0)
-	return late, early_out
+	late = max(minutes(punch_in - start) - late_allowance, 0)
+	early_out = max(minutes(end - punch_out) - early_allowance, 0)
+	# The other side of each: in before the shift opened, out after it closed.
+	# No grace comes off these -- grace forgives being late, it does not shorten
+	# time already worked.
+	return late, early_out, minutes(start - punch_in), minutes(punch_out - end)
 
 
 def _place_single_punch(row, clock, grace):
@@ -427,6 +433,8 @@ def _aggregate(filters):
 			continue
 
 		bucket.days += 1
+		late, early_out, early_entry, late_exit = _measure_punches(row, clocks.get(row.shift), grace)
+
 		if _was_judged(row):
 			# Grace off means the figures before the grace period was applied.
 			bucket.gross_late += cint(
@@ -436,11 +444,16 @@ def _aggregate(filters):
 				row.custom_early_out_minutes if grace else row.custom_early_out_raw_minutes
 			)
 		else:
-			late, early_out = _measure_punches(row, clocks.get(row.shift), grace)
 			bucket.gross_late += late
 			bucket.early_out += early_out
-		bucket.early_entry += cint(row.custom_early_ot_minutes)
-		bucket.late_exit += cint(row.custom_late_ot_minutes)
+
+		# Early Entry and Late Exit are the overtime pass's figures, which only
+		# exist where overtime is configured. Where it recorded nothing, the
+		# punches still say when the employee arrived and left.
+		stored_early_entry = cint(row.custom_early_ot_minutes)
+		stored_late_exit = cint(row.custom_late_ot_minutes)
+		bucket.early_entry += stored_early_entry or early_entry
+		bucket.late_exit += stored_late_exit or late_exit
 		# Report Only records what it would have taken but takes nothing, so it
 		# must not be shown as settled.
 		if not cint(row.custom_deduction_report_only):
