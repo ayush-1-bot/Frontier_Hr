@@ -131,6 +131,7 @@ def _attendance_rows(filters):
 			att.custom_late_ot_minutes,
 			att.custom_deduction_minutes,
 			att.custom_deduction_report_only,
+			att.custom_deduction_policy,
 			att.custom_short_leave_hours,
 			att.working_hours,
 			att.leave_type,
@@ -248,15 +249,10 @@ def _shift_clocks(names):
 	return {row.name: row for row in rows}
 
 
-def _place_single_punch(row, clock, grace):
-	"""Read the lone punch as an arrival or a departure, by which end it is near.
-
-	Returns (late, early_out, early_entry, late_exit) in minutes. Only the half
-	the punch speaks to is filled in; the other half of the day is unknown and
-	is left at zero rather than invented.
-	"""
-	if not clock or not row.in_time or clock.start_time is None or clock.end_time is None:
-		return 0, 0, 0, 0
+def _shift_window(row, clock):
+	"""start, end of this row's shift, or None when the shift says nothing."""
+	if not clock or clock.start_time is None or clock.end_time is None:
+		return None
 
 	date = getdate(row.attendance_date)
 	start = get_datetime(date) + clock.start_time
@@ -264,7 +260,69 @@ def _place_single_punch(row, clock, grace):
 	# A shift that ends before it starts runs past midnight.
 	if end <= start:
 		end += timedelta(days=1)
+	return start, end
 
+
+def _was_judged(row):
+	"""Whether anything measured this day's lateness already.
+
+	A policy name, or a figure of its own, means it did. All of them empty
+	means nobody looked: no policy matched, the policy is disabled, or none
+	exists. A zero there is not "on time", it is "never measured", and the
+	punches are read instead.
+
+	Short leave hours count as judged too: an approved absence already took
+	those minutes off, and measuring the punches again would charge for them.
+	"""
+	return bool(
+		row.custom_deduction_policy
+		or cint(row.custom_late_coming_minutes)
+		or cint(row.custom_late_coming_raw_minutes)
+		or cint(row.custom_early_out_minutes)
+		or cint(row.custom_early_out_raw_minutes)
+		or flt(row.custom_short_leave_hours)
+	)
+
+
+def _measure_punches(row, clock, grace):
+	"""Late coming and early going read straight off the punches.
+
+	Used for a day no deduction policy judged: the stored figures are zero
+	there, and a zero would read as "on time". How late somebody came is a
+	fact of the clock, not of whether anybody chose to deduct for it.
+	"""
+	window = _shift_window(row, clock)
+	if not window or not row.in_time or not row.out_time:
+		return 0, 0
+
+	start, end = window
+
+	def minutes(delta):
+		return max(round(delta.total_seconds() / 60.0), 0)
+
+	late_allowance = (
+		cint(clock.late_entry_grace_period) if (grace and cint(clock.enable_late_entry_marking)) else 0
+	)
+	early_allowance = (
+		cint(clock.early_exit_grace_period) if (grace and cint(clock.enable_early_exit_marking)) else 0
+	)
+	late = max(minutes(get_datetime(row.in_time) - start) - late_allowance, 0)
+	early_out = max(minutes(end - get_datetime(row.out_time)) - early_allowance, 0)
+	return late, early_out
+
+
+def _place_single_punch(row, clock, grace):
+	"""Read the lone punch as an arrival or a departure, by which end it is near.
+
+	Returns (late, early_out, early_entry, late_exit) in minutes. Only the half
+	the punch speaks to is filled in; the other half of the day is unknown and
+	is left at zero rather than invented.
+	"""
+	window = _shift_window(row, clock) if row.in_time else None
+	if not window:
+		return 0, 0, 0, 0
+
+	start, end = window
 	punch = get_datetime(row.in_time)
 
 	def minutes(delta):
@@ -369,11 +427,18 @@ def _aggregate(filters):
 			continue
 
 		bucket.days += 1
-		# Grace off means the figures before the grace period was applied.
-		bucket.gross_late += cint(
-			row.custom_late_coming_minutes if grace else row.custom_late_coming_raw_minutes
-		)
-		bucket.early_out += cint(row.custom_early_out_minutes if grace else row.custom_early_out_raw_minutes)
+		if _was_judged(row):
+			# Grace off means the figures before the grace period was applied.
+			bucket.gross_late += cint(
+				row.custom_late_coming_minutes if grace else row.custom_late_coming_raw_minutes
+			)
+			bucket.early_out += cint(
+				row.custom_early_out_minutes if grace else row.custom_early_out_raw_minutes
+			)
+		else:
+			late, early_out = _measure_punches(row, clocks.get(row.shift), grace)
+			bucket.gross_late += late
+			bucket.early_out += early_out
 		bucket.early_entry += cint(row.custom_early_ot_minutes)
 		bucket.late_exit += cint(row.custom_late_ot_minutes)
 		# Report Only records what it would have taken but takes nothing, so it
