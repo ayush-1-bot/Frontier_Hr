@@ -247,6 +247,8 @@ def _shift_clocks(names):
 			shift.enable_early_exit_marking,
 			shift.early_exit_grace_period,
 			shift.working_hours_threshold_for_absent,
+			shift.custom_lunch_start,
+			shift.custom_lunch_end,
 		)
 		.where(shift.name.isin(names))
 	).run(as_dict=True)
@@ -265,6 +267,27 @@ def _shift_window(row, clock):
 	if end <= start:
 		end += timedelta(days=1)
 	return start, end
+
+
+def _is_lunch_punch(row, clock):
+	"""Whether this day's `in_time` landed inside the shift's lunch window.
+
+	A punch taken over lunch says nothing about when the day began: it is what
+	the device kept when the morning punch was missed, and reading it as an
+	arrival charges hours nobody was late by. The day itself still counts; only
+	its late coming and early going are dropped. Time already at work -- early
+	entry and late exit -- is untouched.
+
+	An Absent day is left alone: there is no attendance there to correct.
+	"""
+	if not clock or not row.in_time or row.status == "Absent":
+		return False
+	start, end = clock.custom_lunch_start, clock.custom_lunch_end
+	if start is None or end is None or end <= start:
+		return False
+	punch = get_datetime(row.in_time)
+	moment = timedelta(hours=punch.hour, minutes=punch.minute, seconds=punch.second)
+	return start <= moment <= end
 
 
 def _was_judged(row):
@@ -403,6 +426,7 @@ def _aggregate(filters):
 				skipped_days=0,
 				inferred_days=0,
 				half_days=0,
+				lunch_days=0,
 			)
 
 		if _is_single_punch(row, punches):
@@ -415,6 +439,9 @@ def _aggregate(filters):
 				bucket.skipped_days += 1
 				continue
 			late, early_out, early_entry, late_exit = _place_single_punch(row, clock, grace)
+			if _is_lunch_punch(row, clock):
+				late = early_out = 0
+				bucket.lunch_days += 1
 			bucket.inferred_days += 1
 			bucket.gross_late += late
 			bucket.early_out += early_out
@@ -439,7 +466,11 @@ def _aggregate(filters):
 		bucket.days += 1
 		late, early_out, early_entry, late_exit = _measure_punches(row, clocks.get(row.shift), grace)
 
-		if _was_judged(row):
+		if _is_lunch_punch(row, clocks.get(row.shift)):
+			# The day stays, its lateness does not: the punch that would have
+			# measured it is a lunch punch.
+			bucket.lunch_days += 1
+		elif _was_judged(row):
 			# Grace off means the figures before the grace period was applied.
 			bucket.gross_late += cint(
 				row.custom_late_coming_minutes if grace else row.custom_late_coming_raw_minutes
@@ -548,6 +579,7 @@ def _summary(rows):
 	owed = sum(row.net_late for row in rows)
 	settled = sum(row.deducted for row in rows)
 	skipped = sum(row.skipped_days for row in rows)
+	lunch = sum(row.lunch_days for row in rows)
 
 	summary = [
 		{"label": _("Employees"), "value": len(rows), "datatype": "Int"},
@@ -571,6 +603,17 @@ def _summary(rows):
 			{
 				"label": _("Days Skipped ({0})").format(UNPLACEABLE),
 				"value": skipped,
+				"datatype": "Int",
+				"indicator": "Orange",
+			}
+		)
+	if lunch:
+		# The same reason: the day is counted, its lateness is not, and the
+		# table alone would not say why.
+		summary.append(
+			{
+				"label": _("Days Not Charged (first punch taken over lunch)"),
+				"value": lunch,
 				"datatype": "Int",
 				"indicator": "Orange",
 			}
