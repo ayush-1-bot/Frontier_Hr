@@ -42,10 +42,17 @@ const props = defineProps({
 	isTeamRequest: { type: Boolean, default: false },
 });
 
-const status = computed(() => (props.doc.docstatus ? "Submitted" : "Draft"));
+// workflow_state once the approval workflow is on (Pending / Approved /
+// Rejected); a site without it falls back to the submit state.
+const status = computed(
+	() => props.doc.workflow_state || (props.doc.docstatus ? "Submitted" : "Draft")
+);
 
 const colorMap = {
 	Draft: "gray",
 	Submitted: "blue",
+	Pending: "orange",
+	Approved: "green",
+	Rejected: "red",
 };
 </script>

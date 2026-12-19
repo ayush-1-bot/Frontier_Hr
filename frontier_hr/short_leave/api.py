@@ -286,10 +286,13 @@ def get_requests(employee, limit=10):
 	"""
 	_check_read_permission(employee)
 
+	# workflow_state: Pending / Approved / Rejected, from the Short Leave
+	# Request Approval workflow. A rejected one is still a draft.
+	extra = ["workflow_state"] if frappe.get_meta(REQUEST_DOCTYPE).has_field("workflow_state") else []
 	return frappe.get_all(
 		REQUEST_DOCTYPE,
 		filters={"employee": employee, "docstatus": ["<", 2]},
-		fields=[
+		fields=[*extra,
 			"name",
 			"employee",
 			"employee_name",
