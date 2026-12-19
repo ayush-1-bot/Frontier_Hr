@@ -77,10 +77,19 @@ doc_events = {
 			"frontier_hr.leave_accrual.overrides.attendance.reverse_on_cancel",
 		],
 	},
+	"Short Leave Request": {
+		# Same rule as Attendance Request below: a rejected one stays on record.
+		"validate": "frontier_hr.attendance_request_history.overrides.protect_rejected",
+		"on_trash": "frontier_hr.attendance_request_history.overrides.block_rejected_delete",
+	},
 	# Approving one rewrites a submitted Attendance's status with db_set, which
 	# runs no hooks -- so the day's accrual credit has to be recomputed here or
 	# a Half Day promoted to Present keeps the 0.5 it earned.
 	"Attendance Request": {
+		# A rejected request stays a draft; keep employees from editing or
+		# deleting it. See attendance_request_history/overrides.py.
+		"validate": "frontier_hr.attendance_request_history.overrides.protect_rejected",
+		"on_trash": "frontier_hr.attendance_request_history.overrides.block_rejected_delete",
 		# Deduction before accrual, the same order the Attendance hooks use.
 		"on_submit": [
 			"frontier_hr.deduction_policy.overrides.attendance.resync_attendance_range",
@@ -199,6 +208,8 @@ after_migrate = [
 	# Warns when MyHRMS was vendored from a different hrms than the one now
 	# installed. Warning only; see install.py and frontend/VENDORING.md.
 	"frontier_hr.install.warn_on_hrms_drift",
+	# Keeps the HR dashboard blocks' code in step with the app.
+	"frontier_hr.hr_dashboard.sync_blocks",
 ]
 
 # ---------------------------------------------------------------------------
@@ -211,6 +222,8 @@ doctype_js = {
 	"Shift Type": "delayed_attendance_fix/client_scripts/shift_type.js",
 	# Defaults the employee to whoever is filing, and shows the quota left.
 	"Short Leave Request": "short_leave/client_scripts/short_leave_request.js",
+	# HR-only table of the employee's last 5 requests.
+	"Attendance Request": "attendance_request_history/client_scripts/attendance_request.js",
 }
 
 # ---------------------------------------------------------------------------

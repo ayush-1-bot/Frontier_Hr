@@ -135,10 +135,16 @@ class ShortLeaveRequest(Document):
 				"docstatus": ["<", 2],
 				"name": ["!=", self.name or ""],
 			},
-			fields=["name", "from_time", "to_time"],
+			fields=["name", "from_time", "to_time", "workflow_state"]
+			if frappe.get_meta(self.doctype).has_field("workflow_state")
+			else ["name", "from_time", "to_time"],
 		)
 		date = getdate(self.date)
 		for row in others:
+			# A rejected request stays a draft but covers nothing, so the
+			# employee may ask for the same hours again.
+			if row.get("workflow_state") == "Rejected":
+				continue
 			other_start = datetime.combine(date, get_time(row.from_time))
 			other_end = datetime.combine(date, get_time(row.to_time))
 			if start < other_end and other_start < end:
