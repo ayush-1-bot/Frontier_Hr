@@ -46,6 +46,10 @@ BACKGROUND_THRESHOLD = 400
 # little, large enough that the commit itself is not the cost.
 COMMIT_BATCH = 200
 
+# Hand-picked days judged inside the request. Past this the list action queues
+# the same work instead of holding a web worker open.
+MAX_INLINE_RESYNC = 100
+
 
 def _candidate_days(policy, employee=None, since=None):
 	"""Submitted Attendance from `since` to today that the engine has not judged.
@@ -249,3 +253,93 @@ def run_in_background(policy_name: str, employee: str | None, since: str, reques
 		frappe.db.rollback()
 		frappe.log_error(frappe.get_traceback(), f"Leave Accrual Sync failed: {policy_name}")
 		frappe.publish_realtime("accrual_sync_failed", {"policy": policy_name}, user=requested_by)
+
+
+@frappe.whitelist(methods=["POST"])
+def resync_days(names: list[str] | str) -> dict:
+	"""Judge the chosen Attendance days again, whatever the counted flag says.
+
+	The policy's Sync Counter only offers days nothing has judged yet, which is
+	right for catching up but useless after a rule changes: a credit row added,
+	Paid Leave Only switched, a Leave Type corrected. The days that then need
+	looking at are exactly the ones already marked counted, and nothing on the
+	desk could reach them.
+
+	Every branch of the engine is delta-based -- `accrue_on_submit` moves the
+	counter by `credit - already` -- so a day whose worth has not changed costs
+	a read and writes nothing. Running this on the same rows twice is a no-op.
+	"""
+	if "HR Manager" not in frappe.get_roles():
+		frappe.throw(_("Only HR Manager can sync the accrual counter."), frappe.PermissionError)
+
+	names = frappe.parse_json(names) if isinstance(names, str) else names
+	names = [name for name in dict.fromkeys(names or []) if name]
+	if not names:
+		frappe.throw(_("Select at least one Attendance."))
+
+	if len(names) > MAX_INLINE_RESYNC:
+		frappe.enqueue(
+			"frontier_hr.leave_accrual.sync.resync_in_background",
+			queue="long",
+			timeout=3600,
+			names=names,
+			requested_by=frappe.session.user,
+		)
+		return {"queued": len(names)}
+
+	return _resync(names)
+
+
+def resync_in_background(names, requested_by=None):
+	"""The same work off the request, with a note to whoever asked for it."""
+	result = _resync(names)
+	frappe.db.commit()  # nosemgrep: background job, so the note below outlives it
+	if requested_by:
+		frappe.publish_realtime(
+			"msgprint",
+			_("Sync Counter: {0}").format(_summarise_resync(result)),
+			user=requested_by,
+		)
+
+
+def _resync(names):
+	"""Re-judge each day under its own savepoint and report what happened."""
+	counted = skipped = failed = 0
+	moved = 0.0
+
+	for name in names:
+		# One bad row -- a deleted Leave Type, a missing allocation -- must not
+		# discard the days already judged in this batch.
+		frappe.db.savepoint("accrual_resync_day")
+		try:
+			doc = frappe.get_doc("Attendance", name)
+			doc.check_permission("read")
+			if doc.docstatus != 1:
+				skipped += 1
+				continue
+			if not engine._resolve_policy(doc):
+				skipped += 1
+				continue
+			before = flt(doc.get("custom_accrual_credit_days"))
+			engine.accrue_on_submit(doc)
+			after = flt(frappe.db.get_value("Attendance", name, "custom_accrual_credit_days"))
+			moved += after - before
+			counted += 1
+		except Exception:
+			frappe.db.rollback(save_point="accrual_resync_day")
+			failed += 1
+			frappe.log_error(frappe.get_traceback(), f"Leave Accrual Resync: {name}")
+
+	return {"counted": counted, "skipped": skipped, "failed": failed, "moved": flt(moved, 3)}
+
+
+def _summarise_resync(result):
+	parts = [
+		_("Counted: {0}").format(result["counted"]),
+		_("Counter moved by: {0}").format(flt(result["moved"], 3)),
+	]
+	if result["skipped"]:
+		parts.append(_("Skipped (not submitted, or no policy): {0}").format(result["skipped"]))
+	if result["failed"]:
+		parts.append(_("Failed: {0}").format(result["failed"]))
+	return " · ".join(parts)

@@ -213,6 +213,12 @@ doctype_js = {
 	"Short Leave Request": "short_leave/client_scripts/short_leave_request.js",
 }
 
+doctype_list_js = {
+	# Actions > Sync Leave Accrual Counter, for days the policy's own button
+	# cannot reach because it has already judged them. See leave_accrual/sync.py.
+	"Attendance": "leave_accrual/client_scripts/attendance_list.js",
+}
+
 # ---------------------------------------------------------------------------
 # Class Overrides
 # ---------------------------------------------------------------------------
