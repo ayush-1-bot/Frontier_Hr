@@ -290,6 +290,69 @@ def _is_lunch_punch(row, clock):
 	return start <= moment <= end
 
 
+def _short_leave_windows(days):
+	"""{(employee, date): [(from, to)]} for the submitted short leaves in range.
+
+	One query for the whole report, not one per day: a month of a hundred
+	employees would otherwise be a hundred round trips.
+	"""
+	employees = {row.employee for row in days if row.employee}
+	dates = [row.attendance_date for row in days if row.attendance_date]
+	if not employees or not dates:
+		return {}
+
+	request = frappe.qb.DocType("Short Leave Request")
+	rows = (
+		frappe.qb.from_(request)
+		.select(request.employee, request.date, request.from_time, request.to_time)
+		.where(
+			(request.docstatus == 1)
+			& request.employee.isin(list(employees))
+			& request.date.between(min(dates), max(dates))
+		)
+	).run(as_dict=True)
+
+	windows = {}
+	for row in rows:
+		if row.from_time is None or row.to_time is None:
+			continue
+		windows.setdefault((row.employee, getdate(row.date)), []).append((row.from_time, row.to_time))
+	return windows
+
+
+def _worked_through_short_leave(row, clock, windows):
+	"""Minutes worked inside time the employee was excused from.
+
+	A short leave from 17:00 to 18:30 says the employee may go at 17:00. Leaving
+	at 17:30 is half an hour given back that nothing else records: the day's own
+	figures measure against the shift, and against the shift that half hour is
+	simply time before the end. It is counted as Late Exit, the same reading a
+	Half Day's uncredited hours get -- time at work beyond what the day asks for.
+
+	Bounded by the shift's end so it can never overlap Late Exit proper, which
+	starts there. Both ends of the day are covered: a morning short leave the
+	employee came back early from counts the same way.
+	"""
+	day = windows.get((row.employee, getdate(row.attendance_date)))
+	if not day or not row.in_time or not row.out_time:
+		return 0
+
+	punch_in = get_datetime(row.in_time)
+	punch_out = get_datetime(row.out_time)
+	midnight = get_datetime(getdate(row.attendance_date))
+	shift_end = (_shift_window(row, clock) or (None, None))[1]
+
+	worked = 0
+	for start, end in day:
+		window_start = midnight + start
+		window_end = midnight + end
+		if shift_end and window_end > shift_end:
+			window_end = shift_end
+		overlap = min(punch_out, window_end) - max(punch_in, window_start)
+		worked += max(round(overlap.total_seconds() / 60.0), 0)
+	return worked
+
+
 def _was_judged(row):
 	"""Whether anything measured this day's lateness already.
 
@@ -404,6 +467,7 @@ def _aggregate(filters):
 
 	punches = _punch_counts([row.name for row in days])
 	clocks = _shift_clocks([row.shift for row in days])
+	short_leaves = _short_leave_windows(days)
 	grace = cint(filters.get("consider_grace_period"))
 	include_short_leave = cint(filters.get("include_short_leave"))
 
@@ -489,6 +553,9 @@ def _aggregate(filters):
 		stored_late_exit = cint(row.custom_late_ot_minutes)
 		bucket.early_entry += stored_early_entry or early_entry
 		bucket.late_exit += stored_late_exit or late_exit
+		# Time worked inside an approved short leave: hours given back that the
+		# shift clock alone cannot see.
+		bucket.late_exit += _worked_through_short_leave(row, clocks.get(row.shift), short_leaves)
 		# Report Only records what it would have taken but takes nothing, so it
 		# must not be shown as settled.
 		if not cint(row.custom_deduction_report_only):
