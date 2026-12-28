@@ -42,12 +42,14 @@ class AttendanceDigestSettings(Document):
 		if not self.monthly_recipients:
 			frappe.throw(_("Add at least one Monthly Recipient, or turn Send Monthly off."))
 
+		# The same person may be listed once per branch; see _roll_up_recipients.
 		seen = set()
 		for row in self.monthly_recipients:
-			if row.employee in seen:
+			key = (row.employee, row.branch or None)
+			if key in seen:
 				frappe.throw(
-					_("Row {0}: {1} is listed twice. Each employee is mailed once.").format(
-						row.idx, row.employee
+					_("Row {0}: {1} is listed twice for {2}.").format(
+						row.idx, row.employee, row.branch or _("the whole company")
 					)
 				)
-			seen.add(row.employee)
+			seen.add(key)
