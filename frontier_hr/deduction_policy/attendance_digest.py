@@ -313,7 +313,16 @@ def _roll_up_body(settings, rows, scope, context, start, end):
 		parts.append(f"<p>{_('No attendance was recorded in this period.')}</p>")
 		return "".join(parts)
 
-	headings = [_("Employee")] + [_(heading) for heading, _field in ROLL_UP_LINES] + [_("Net")]
+	# The same short leave rule the one-employee mail follows, so a branch head
+	# is shown what each person was mailed about themselves.
+	lines = list(ROLL_UP_LINES)
+	if _short_leave_applies(settings, end):
+		if cint(settings.show_short_leave_balance):
+			lines.append(SHORT_LEAVE_LINE)
+	else:
+		lines.append(PENDING_SHORT_LEAVE_LINE)
+
+	headings = [_("Employee")] + [_(heading) for heading, _field in lines] + [_("Net")]
 	head = "".join(
 		"<th style='padding:4px 12px 4px 0;text-align:left;border-bottom:1px solid #d1d5db'>{0}</th>".format(
 			heading
@@ -332,7 +341,7 @@ def _roll_up_body(settings, rows, scope, context, start, end):
 			"<td style='padding:4px 12px 4px 0;text-align:right'>{0}</td>".format(
 				frappe.utils.escape_html(str(row.get(field) or "0m"))
 			)
-			for _heading, field in ROLL_UP_LINES
+			for _heading, field in lines
 		]
 		# net_adjustment is built by the report and is already escaped markup.
 		cells.append(f"<td style='padding:4px 0;text-align:right'>{row.net_adjustment}</td>")
