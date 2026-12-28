@@ -54,6 +54,17 @@ SHORT_LEAVE_LINE = ("Short Leave Left (Hours)", "short_leave_remaining_display")
 PENDING_SHORT_LEAVE_LINE = ("Pending Short Leave", "short_leave_remaining_display")
 
 
+# One row per employee is too wide for a mail with all of LINES, so the
+# roll-up carries the figures a manager acts on and leaves the breakdown to
+# the report itself.
+ROLL_UP_LINES = [
+	("Late Coming", "gross_late_display"),
+	("Early Going", "early_out_display"),
+	("Early Entry", "early_entry_display"),
+	("Late Exit", "late_exit_display"),
+]
+
+
 def run_if_due():
 	"""Scheduler entry point, called hourly. Costs one Singles read when off."""
 	settings = frappe.get_single(SETTINGS)
@@ -116,6 +127,9 @@ def period_for(settings, kind, today=None):
 			return start, add_days(start, 6), _("Previous Week")
 		if choice == "This Week So Far":
 			return add_days(today, -today.weekday()), today, _("This Week")
+		if choice == "Month So Far":
+			# Sent on a Monday, covering the 1st of this month up to today.
+			return get_first_day(today), today, _("This Month")
 		return add_days(today, -7), add_days(today, -1), _("Last 7 Days")
 
 	if (settings.monthly_period or "Previous Month") == "This Month So Far":
@@ -143,6 +157,11 @@ def send_digest(kind, settings=None):
 	by_employee = {row.employee: row for row in rows}
 
 	sent = 0
+	recipients = _roll_up_recipients(kind, settings)
+	branches = _branch_map(rows) if any(person.branch for person in recipients) else {}
+	for person in recipients:
+		sent += _send_roll_up(settings, person, rows, branches, label, start, end)
+
 	for employee, email in _audience(kind, settings).items():
 		row = by_employee.get(employee)
 		if not row and cint(settings.skip_if_nothing_to_report):
@@ -172,24 +191,25 @@ def _short_leave_applies(settings, end):
 
 
 def _audience(kind, settings):
-	"""{employee: email} for this schedule. Only employees with a work email."""
-	# Either schedule can go company-wide. Each employee is still mailed only
-	# their own row, so a wider audience never widens what anyone can see.
-	everyone = kind == "weekly" or cint(settings.monthly_to_all_employees)
+	"""{employee: email} mailed their own row. Only employees with a work email.
 
-	if everyone:
-		conditions = {"status": "Active"}
-		if settings.company:
-			conditions["company"] = settings.company
-	else:
-		names = [row.employee for row in settings.monthly_recipients or []]
-		if not names:
-			return {}
-		conditions = {"name": ["in", names], "status": "Active"}
+	The monthly schedule mails everyone who is not in the recipients table:
+	those people get the whole branch instead, through _send_roll_up, and
+	mailing them their own row as well would say the same thing twice.
+	"""
+	if kind == "monthly" and not cint(settings.monthly_to_all_employees):
+		return {}
+
+	conditions = {"status": "Active"}
+	if settings.company:
+		conditions["company"] = settings.company
 
 	people = frappe.get_all(
 		"Employee", filters=conditions, fields=["name", "user_id", "company_email", "personal_email"]
 	)
+	if kind == "monthly":
+		listed = {row.employee for row in settings.monthly_recipients or [] if row.employee}
+		people = [person for person in people if person.name not in listed]
 	# user_id first: it is the address the employee signs in with, and the one
 	# HR keeps current. The others are a fallback, not a preference.
 	return {
@@ -197,6 +217,117 @@ def _audience(kind, settings):
 		for person in people
 		if person.user_id or person.company_email or person.personal_email
 	}
+
+
+def _roll_up_recipients(kind, settings):
+	"""The monthly recipients table, as [{employee, email, branch}].
+
+	They are mailed everyone's figures rather than their own, so the table is
+	where HR puts the people who answer for a branch.
+	"""
+	if kind != "monthly":
+		return []
+
+	wanted = {row.employee: row.branch for row in settings.monthly_recipients or [] if row.employee}
+	if not wanted:
+		return []
+
+	people = frappe.get_all(
+		"Employee",
+		filters={"name": ["in", list(wanted)], "status": "Active"},
+		fields=["name", "employee_name", "user_id", "company_email", "personal_email"],
+	)
+	out = []
+	for person in people:
+		email = person.user_id or person.company_email or person.personal_email
+		if not email:
+			continue
+		out.append(
+			frappe._dict(
+				employee=person.name,
+				employee_name=person.employee_name,
+				email=email,
+				branch=wanted[person.name],
+			)
+		)
+	return out
+
+
+def _branch_map(rows):
+	"""{employee: branch} for the employees in the report, in one query."""
+	names = [row.employee for row in rows]
+	if not names:
+		return {}
+	return {
+		person.name: person.branch
+		for person in frappe.get_all("Employee", filters={"name": ["in", names]}, fields=["name", "branch"])
+	}
+
+
+def _send_roll_up(settings, person, rows, branches, period, start, end):
+	"""One mail holding every employee's figures, for this person's branch."""
+	wanted = [row for row in rows if branches.get(row.employee) == person.branch] if person.branch else rows
+	if not wanted and cint(settings.skip_if_nothing_to_report):
+		return 0
+
+	scope = person.branch or settings.company or ""
+	context = {"period": period, "employee_name": scope, "company": settings.company or ""}
+	frappe.sendmail(
+		recipients=[person.email],
+		subject=_fill(settings.subject or _("Your attendance summary: {period}"), context),
+		message=_roll_up_body(settings, wanted, scope, context, start, end),
+		reference_doctype=None,
+		reference_name=None,
+		now=False,
+	)
+	return 1
+
+
+def _roll_up_body(settings, rows, scope, context, start, end):
+	intro = _fill(settings.intro_message or "", context)
+	parts = [f"<p>{frappe.utils.escape_html(intro)}</p>"] if intro else []
+	parts.append(
+		"<p>{0}</p>".format(
+			_("Attendance summary for {0}, {1} to {2}.").format(
+				frappe.utils.escape_html(scope or _("all branches")),
+				frappe.utils.format_date(start),
+				frappe.utils.format_date(end),
+			)
+		)
+	)
+	if not rows:
+		parts.append(f"<p>{_('No attendance was recorded in this period.')}</p>")
+		return "".join(parts)
+
+	headings = [_("Employee")] + [_(heading) for heading, _field in ROLL_UP_LINES] + [_("Net")]
+	head = "".join(
+		"<th style='padding:4px 12px 4px 0;text-align:left;border-bottom:1px solid #d1d5db'>{0}</th>".format(
+			heading
+		)
+		for heading in headings
+	)
+
+	body = []
+	for row in rows:
+		cells = [
+			"<td style='padding:4px 12px 4px 0'>{0}</td>".format(
+				frappe.utils.escape_html(str(row.employee_name or row.employee or ""))
+			)
+		]
+		cells += [
+			"<td style='padding:4px 12px 4px 0;text-align:right'>{0}</td>".format(
+				frappe.utils.escape_html(str(row.get(field) or "0m"))
+			)
+			for _heading, field in ROLL_UP_LINES
+		]
+		# net_adjustment is built by the report and is already escaped markup.
+		cells.append(f"<td style='padding:4px 0;text-align:right'>{row.net_adjustment}</td>")
+		body.append("<tr>{0}</tr>".format("".join(cells)))
+
+	parts.append(
+		"<table style='border-collapse:collapse'><tr>{0}</tr>{1}</table>".format(head, "".join(body))
+	)
+	return "".join(parts)
 
 
 def _has_something(row):

@@ -88,10 +88,11 @@
   {
    "default": "Last 7 Days",
    "depends_on": "weekly_enabled",
+   "description": "Month So Far: the 1st of this month up to the day the mail goes out.",
    "fieldname": "weekly_period",
    "fieldtype": "Select",
    "label": "Covering",
-   "options": "Last 7 Days\nPrevious Week\nThis Week So Far"
+   "options": "Last 7 Days\nPrevious Week\nThis Week So Far\nMonth So Far"
   },
   {
    "fieldname": "section_monthly",
@@ -124,13 +125,14 @@
   {
    "default": "0",
    "depends_on": "monthly_enabled",
-   "description": "On: every active employee is mailed their own month, the way the weekly mail works. Off: only the employees listed below.",
+   "description": "On: an employee who is not in the table below is mailed their own figures. Off: only the people in the table are mailed.",
    "fieldname": "monthly_to_all_employees",
    "fieldtype": "Check",
-   "label": "Send to Every Employee"
+   "label": "Send Everyone Else Their Own"
   },
   {
-   "depends_on": "eval:doc.monthly_enabled && !doc.monthly_to_all_employees",
+   "depends_on": "monthly_enabled",
+   "description": "These people get everyone's figures, for their branch if one is set. Leave branch empty for the whole company.",
    "fieldname": "monthly_recipients",
    "fieldtype": "Table",
    "label": "Monthly Recipients",
@@ -221,7 +223,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-17 10:00:00.000000",
+ "modified": "2026-12-28 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Deduction Policy",
  "name": "Attendance Digest Settings",

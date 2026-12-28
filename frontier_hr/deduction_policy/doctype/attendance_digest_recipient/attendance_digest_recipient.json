@@ -5,40 +5,52 @@
  "doctype": "DocType",
  "editable_grid": 1,
  "engine": "InnoDB",
- "field_order": ["employee", "employee_name", "department"],
+ "field_order": [
+  "employee",
+  "employee_name",
+  "department"
+ ],
  "fields": [
   {
+   "columns": 3,
    "fieldname": "employee",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Employee",
    "options": "Employee",
-   "reqd": 1,
-   "columns": 3
+   "reqd": 1
   },
   {
+   "columns": 4,
    "fetch_from": "employee.employee_name",
    "fieldname": "employee_name",
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Employee Name",
-   "read_only": 1,
-   "columns": 4
+   "read_only": 1
   },
   {
+   "columns": 3,
    "fetch_from": "employee.department",
    "fieldname": "department",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Department",
    "options": "Department",
-   "read_only": 1,
-   "columns": 3
+   "read_only": 1
+  },
+  {
+   "description": "Only this branch's employees are in their mail. Empty: the whole company.",
+   "fieldname": "branch",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Branch",
+   "options": "Branch"
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-12-02 10:00:00.000000",
+ "modified": "2026-12-28 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Deduction Policy",
  "name": "Attendance Digest Recipient",
