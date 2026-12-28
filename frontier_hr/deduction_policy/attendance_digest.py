@@ -158,7 +158,7 @@ def send_digest(kind, settings=None):
 
 	sent = 0
 	recipients = _roll_up_recipients(kind, settings)
-	branches = _branch_map(rows) if any(person.branch for person in recipients) else {}
+	branches = _branch_map(rows) if any(person.branches for person in recipients) else {}
 	for person in recipients:
 		sent += _send_roll_up(settings, person, rows, branches, label, start, end)
 
@@ -228,7 +228,18 @@ def _roll_up_recipients(kind, settings):
 	if kind != "monthly":
 		return []
 
-	wanted = {row.employee: row.branch for row in settings.monthly_recipients or [] if row.employee}
+	# One row per branch, so the same person listed twice covers both. A row
+	# with no branch means the whole company, and an empty set says so.
+	wanted = {}
+	for row in settings.monthly_recipients or []:
+		if not row.employee:
+			continue
+		if not row.branch:
+			wanted[row.employee] = None
+		elif row.employee not in wanted:
+			wanted[row.employee] = {row.branch}
+		elif wanted[row.employee] is not None:
+			wanted[row.employee].add(row.branch)
 	if not wanted:
 		return []
 
@@ -247,7 +258,7 @@ def _roll_up_recipients(kind, settings):
 				employee=person.name,
 				employee_name=person.employee_name,
 				email=email,
-				branch=wanted[person.name],
+				branches=wanted[person.name] or None,
 			)
 		)
 	return out
@@ -265,12 +276,15 @@ def _branch_map(rows):
 
 
 def _send_roll_up(settings, person, rows, branches, period, start, end):
-	"""One mail holding every employee's figures, for this person's branch."""
-	wanted = [row for row in rows if branches.get(row.employee) == person.branch] if person.branch else rows
+	"""One mail holding every employee's figures, for this person's branches."""
+	if person.branches:
+		wanted = [row for row in rows if branches.get(row.employee) in person.branches]
+	else:
+		wanted = rows
 	if not wanted and cint(settings.skip_if_nothing_to_report):
 		return 0
 
-	scope = person.branch or settings.company or ""
+	scope = ", ".join(sorted(person.branches)) if person.branches else (settings.company or "")
 	context = {"period": period, "employee_name": scope, "company": settings.company or ""}
 	frappe.sendmail(
 		recipients=[person.email],

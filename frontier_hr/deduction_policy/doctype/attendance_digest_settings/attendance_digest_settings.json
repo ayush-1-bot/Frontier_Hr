@@ -132,7 +132,7 @@
   },
   {
    "depends_on": "monthly_enabled",
-   "description": "These people get everyone's figures, for their branch if one is set. Leave branch empty for the whole company.",
+   "description": "These people get everyone's figures. One row per branch: the same person listed twice is mailed both branches in one mail. A row with no branch means the whole company.",
    "fieldname": "monthly_recipients",
    "fieldtype": "Table",
    "label": "Monthly Recipients",
@@ -223,7 +223,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-28 10:00:00.000000",
+ "modified": "2026-12-28 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Deduction Policy",
  "name": "Attendance Digest Settings",
