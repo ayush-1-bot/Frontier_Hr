@@ -293,12 +293,12 @@ def resync_days(names: list[str] | str) -> dict:
 def resync_in_background(names, requested_by=None):
 	"""The same work off the request, with a note to whoever asked for it."""
 	result = _resync(names)
-	frappe.db.commit()  # nosemgrep: background job, so the note below outlives it
 	if requested_by:
 		frappe.publish_realtime(
 			"msgprint",
 			_("Sync Counter: {0}").format(_summarise_resync(result)),
 			user=requested_by,
+			after_commit=True,
 		)
 
 
